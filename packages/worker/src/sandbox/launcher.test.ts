@@ -592,7 +592,7 @@ describe("failing closed", () => {
     assert.deepEqual(normalized.env, {});
   });
 
-  test("inside bubblewrap on Linux, os.userInfo() succeeds using the synthetic sandbox entry and exposes no host accounts", { skip: process.platform !== "linux" }, async () => {
+  test("inside bubblewrap on Linux, os.userInfo() succeeds using the synthetic sandbox entry and exposes no host accounts", { skip: process.platform !== "linux" ? "Linux only" : false }, async () => {
     const launcher = await SandboxLauncher.create({ protectedPaths: [], audit });
     if (!launcher.capacity.available) return;
     const nodeDir = dirname(dirname(process.execPath));
