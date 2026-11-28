@@ -11,8 +11,9 @@ const SERVICE = "nimblenewt";
 export function macosKeychainStore(options: { keychain?: string; service?: string; run?: typeof run } = {}): SecretStore {
   const exec = options.run ?? run;
   const service = options.service ?? SERVICE;
-  // Every argument of a `security -i` line is double-quoted; a path that could break out of the quotes is refused rather than escaped.
+  // Every argument of a `security -i` line is double-quoted; a value that could break out of the quotes is refused rather than escaped.
   if (options.keychain !== undefined && /["\\\n\r\0]/.test(options.keychain)) throw new SecretStoreError("invalid", "-", "the keychain path may not contain quotes, backslashes or line breaks");
+  if (/["\\\n\r\0]/.test(service)) throw new SecretStoreError("invalid", "-", "the keychain service name may not contain quotes, backslashes or line breaks");
   const keychain = options.keychain === undefined ? [] : [options.keychain];
   const quote = (word: string): string => `"${word}"`;
   const fail = (name: string, r: { stderr: string; timedOut: boolean; missing: boolean }): SecretStoreError => {

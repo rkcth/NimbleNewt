@@ -164,7 +164,7 @@ export class WebFetch {
           const piece = chunk as Buffer;
           bytesFrom += piece.length;
           if (kept < maxBytes) { const take = piece.subarray(0, maxBytes - kept); chunks.push(take); kept += take.length; }
-          if (kept >= maxBytes && (piece.length > 0)) { truncated = true; response.close(); break; }
+          if (bytesFrom > maxBytes) { truncated = true; response.close(); break; }
         }
       } catch (error) { if (!truncated) throw error; }
       await end("closed", truncated ? "client" : "target");

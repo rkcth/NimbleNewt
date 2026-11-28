@@ -128,25 +128,35 @@ class McpHttpSession {
         const type = String(res.headers["content-type"] ?? "").toLowerCase();
         const stream = type.startsWith("text/event-stream");
         const chunks: Buffer[] = [];
+        const utf8 = new TextDecoder("utf-8");
         let size = 0;
         let pending = "";
+        const drainEvents = (flush: boolean): boolean => {
+          if (flush) pending += utf8.decode();
+          const events = pending.replace(/\r\n?/g, "\n").split("\n\n");
+          pending = flush ? "" : (events.pop() ?? "");
+          for (const event of events) {
+            const data = event.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /, "")).join("\n");
+            if (data === "") continue;
+            const message = parse(data);
+            if (message !== undefined && id !== undefined && message["id"] === id && (message["result"] !== undefined || message["error"] !== undefined)) { done(undefined, { status, headers: res.headers, message }); return true; }
+          }
+          return false;
+        };
         res.on("data", (chunk: Buffer) => {
           size += chunk.length;
           if (size > maxBytes) { done(unavailable(t, `the answer is longer than ${maxBytes} bytes`)); return; }
           if (!stream) { chunks.push(chunk); return; }
           // An event stream: the answer is the first message with this request's id; anything else on it (the server's own notices or requests) is not acted on.
-          pending += chunk.toString("utf8");
-          const events = pending.replace(/\r\n?/g, "\n").split("\n\n");
-          pending = events.pop() ?? "";
-          for (const event of events) {
-            const data = event.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /, "")).join("\n");
-            if (data === "") continue;
-            const message = parse(data);
-            if (message !== undefined && id !== undefined && message["id"] === id && (message["result"] !== undefined || message["error"] !== undefined)) { done(undefined, { status, headers: res.headers, message }); return; }
-          }
+          pending += utf8.decode(chunk, { stream: true });
+          drainEvents(false);
         });
         res.on("end", () => {
-          if (stream) { done(id === undefined ? undefined : unavailable(t, "the event stream ended without the answer"), { status, headers: res.headers }); return; }
+          if (stream) {
+            if (drainEvents(true)) return;
+            done(id === undefined ? undefined : unavailable(t, "the event stream ended without the answer"), { status, headers: res.headers });
+            return;
+          }
           const text = Buffer.concat(chunks).toString("utf8");
           if (id === undefined || status < 200 || status >= 300 || text.trim() === "") { done(undefined, { status, headers: res.headers }); return; }
           if (!type.startsWith("application/json")) { done(unavailable(t, `the server answered with ${type.slice(0, 60) || "no content type"}, not JSON or an event stream`)); return; }

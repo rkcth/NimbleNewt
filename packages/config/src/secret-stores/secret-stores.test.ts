@@ -250,8 +250,11 @@ test("Keychain logic: damaged parts, a missing part and a foreign header are ref
   assert.ok(!(await store.resolve("k.four"))!.includes("w"));
 });
 
-test("Keychain logic: a keychain path that could break out of the quotes is refused", () => {
-  for (const bad of ['a"b', "a\\b", "a\nb"]) assert.throws(() => macosKeychainStore({ keychain: bad }), (e) => e instanceof SecretStoreError && e.code === "invalid");
+test("Keychain logic: a keychain path or service name that could break out of the quotes is refused", () => {
+  for (const bad of ['a"b', "a\\b", "a\nb"]) {
+    assert.throws(() => macosKeychainStore({ keychain: bad }), (e) => e instanceof SecretStoreError && e.code === "invalid");
+    assert.throws(() => macosKeychainStore({ service: bad }), (e) => e instanceof SecretStoreError && e.code === "invalid");
+  }
 });
 
 // ---- Windows DPAPI --------------------------------------------------------------------------------------------------------------------

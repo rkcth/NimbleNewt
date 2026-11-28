@@ -123,14 +123,15 @@ export function startProxy(options: { readonly port: number; readonly send: (mes
     if (target === undefined) return reply(client, "400 Bad Request", "CONNECT needs host:port");
     const t = open(target.host, target.port);
     if (typeof t === "string") return reply(client, "503 Service Unavailable", t);
+    client.once("close", () => t.destroy());
     t.opened.then(() => {
+      if (client.destroyed) { t.destroy(); return; }
       client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head.length > 0) t.write(head);
       client.pipe(t); t.pipe(client);
-      client.on("close", () => t.destroy());
       t.on("close", () => client.destroy());
       t.on("error", () => client.destroy());
-    }, (error: unknown) => reply(client, "403 Forbidden", error instanceof Error ? error.message : "refused"));
+    }, (error: unknown) => { if (!client.destroyed) reply(client, "403 Forbidden", error instanceof Error ? error.message : "refused"); });
   });
   server.on("request", (req: IncomingMessage, res: ServerResponse) => {
     const fail = (status: number, text: string): void => { if (!res.headersSent) { res.writeHead(status, { "content-type": "text/plain; charset=utf-8", connection: "close" }); } res.end(safeText(text, 500)); };

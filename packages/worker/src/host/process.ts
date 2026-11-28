@@ -159,7 +159,8 @@ export class WorkerProcess {
 
   async #send(m: ToChild): Promise<void> {
     if (this.#endedWith !== undefined) return;
-    const text = encodeMessage(m);
+    let text: string;
+    try { text = encodeMessage(m); } catch (error) { this.#end(new Error(`the host message cannot be encoded: ${message(error)}`)); return; }
     // A process that does not read what it is sent must not make the host hold it all: past the bound it is stopped.
     if (this.#pendingBytes + text.length > PROCESS_LIMITS.pendingWriteBytes) return this.kill("the worker process is not reading the channel");
     this.#pendingBytes += text.length;
@@ -186,7 +187,7 @@ export class WorkerProcess {
         return;
       case "result": { const w = this.#resultWaiter; this.#resultWaiter = undefined; w?.resolve(m); return; }
       case "lease.lost": if (this.#leaseLost === undefined) { this.#leaseLost = m.reason; for (const w of this.#leaseWaiters.splice(0)) w(m.reason); } this.#containAfterGrace(`its lease ended (${m.reason.slice(0, 40)})`); return;
-      case "lease.renew": void this.#renew(m.id); return;
+      case "lease.renew": void this.#renew(m.id).catch((error) => this.#end(new Error(`lease renewal failed: ${message(error)}`))); return;
       case "checkpoint.ok": case "tell.ok": case "compact.ok": { const w = this.#asked.get(m.id); this.#asked.delete(m.id); w?.resolve(m); return; }
       case "fault": {
         if (m.id !== undefined) { const w = this.#asked.get(m.id); this.#asked.delete(m.id); w?.reject(new Error(message(m.message))); return; }
@@ -215,11 +216,11 @@ export class WorkerProcess {
         void Promise.resolve().then(() => told.call(this.#handlers, m.blocks)).catch(() => undefined).finally(() => { this.#thinking--; });
         return;
       }
-      case "bridge": void this.#bridge(m); return;
-      case "fetch": void this.#fetch(m); return;
+      case "bridge": void this.#bridge(m).catch((error) => this.#end(new Error(`bridge dispatch failed: ${message(error)}`))); return;
+      case "fetch": void this.#fetch(m).catch((error) => this.#end(new Error(`fetch dispatch failed: ${message(error)}`))); return;
       case "fetch.abort": this.#fetches.get(m.id)?.abort(); return;
-      case "net.open": void this.#netOpen(m); return;
-      case "net.data": void this.#netWrite(m.id, m.data); return;
+      case "net.open": void this.#netOpen(m).catch((error) => this.#end(new Error(`network open failed: ${message(error)}`))); return;
+      case "net.data": void this.#netWrite(m.id, m.data).catch((error) => this.#end(new Error(`network write failed: ${message(error)}`))); return;
       case "net.end": this.#nets.get(m.id)?.end(); return;
       case "net.close": { const pipe = this.#nets.get(m.id); this.#nets.delete(m.id); this.#netAcks.get(m.id)?.(); this.#netAcks.delete(m.id); try { pipe?.close(); } catch { /* already gone */ } return; }
       case "net.ack": { const release = this.#netAcks.get(m.id); this.#netAcks.delete(m.id); release?.(); return; }
@@ -239,10 +240,11 @@ export class WorkerProcess {
     try {
       pipe = await port.open({ host: m.host, port: m.port }, {
         data: async (chunk) => {
-          if (this.#nets.get(m.id) === undefined) return;
           for (let at = 0; at < chunk.length; at += PROCESS_LIMITS.netChunkBytes) {
+            if (this.#nets.get(m.id) === undefined || this.#endedWith !== undefined) return;
             const acked = new Promise<void>((resolve) => { this.#netAcks.set(m.id, resolve); });
             await this.#send({ t: "net.data", id: m.id, data: Buffer.from(chunk.subarray(at, at + PROCESS_LIMITS.netChunkBytes)).toString("base64") });
+            if (this.#nets.get(m.id) === undefined || this.#endedWith !== undefined) { this.#netAcks.delete(m.id); return; }
             await acked;
           }
         },

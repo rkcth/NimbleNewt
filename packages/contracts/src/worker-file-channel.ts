@@ -187,6 +187,7 @@ export function openWorkerFileChannel(options: WorkerFileChannelOptions): Worker
   let written = 0;
   let closed = false;
   const append = (kind: FrameKind, payload: string): void => {
+    if (closed) return;
     outFd ??= ops.openAppend(options.outbox);
     const frame = encodeFrame(outSeq, kind, payload);
     if (written + frame.length > maxBytes) throw new FileChannelError("the channel's file is at its size limit");
@@ -209,11 +210,15 @@ export function openWorkerFileChannel(options: WorkerFileChannelOptions): Worker
         last = now();
         let taken = 0;
         for (const f of decoder.push(Buffer.from(chunk.subarray(0, n)))) {
-          if (f.kind === "e") { if (taken > 0) append("a", String(taken)); return; }
-          if (f.kind === "m") { yield Buffer.from(`${f.payload}\n`, "utf8"); taken = f.seq; }
+          if (f.kind === "e") { if (taken > 0 && !closed) append("a", String(taken)); return; }
+          if (f.kind === "m") {
+            yield Buffer.from(`${f.payload}\n`, "utf8");
+            if (closed) return;
+            taken = f.seq;
+          }
         }
         // The lines of this batch have been taken by the reader: the supervisor may send more.
-        if (taken > 0) append("a", String(taken));
+        if (taken > 0 && !closed) append("a", String(taken));
         continue;
       }
       if (ops.size(inFd) < position) throw new FileChannelError("the supervisor's file was cut short");
@@ -234,8 +239,10 @@ export function openWorkerFileChannel(options: WorkerFileChannelOptions): Worker
       if (closed) return;
       try { append("e", ""); } catch { /* the supervisor treats a missing end as the worker ending */ }
       closed = true;
-      if (outFd !== undefined) ops.close(outFd);
-      if (inFd !== undefined) ops.close(inFd);
+      const out = outFd; outFd = undefined;
+      const inp = inFd; inFd = undefined;
+      if (out !== undefined) ops.close(out);
+      if (inp !== undefined) ops.close(inp);
     },
   };
 }

@@ -451,3 +451,30 @@ test("bridge error replies up to BRIDGE_REPLY_ERROR_CHARS pass intact and over-l
   assert.equal(r2.message.length, BRIDGE_REPLY_ERROR_CHARS);
   f.exit(); await p.exited;
 });
+
+test("audit fixes: oversized host-to-child frame ends cleanly without unhandled rejection, and multi-chunk net.data exits cleanly on mid-chunk close", async () => {
+  // 1. Oversized bridge result (> MAX_CHANNEL_LINE_BYTES) ends the channel cleanly rather than throwing unhandled rejection.
+  const f1 = fake();
+  const p1 = await WorkerProcess.launch(f1.launcher as never, { recipe: {} as never, command: ["x"], timeoutMs: 1000, maxOutputBytes: 1000 }, {
+    ...handlers,
+    bridge: async () => ({ ok: true, result: { huge: "x".repeat(5_000_000) } }),
+  });
+  const waiting = p1.run("r1", "go").catch((e: Error) => e);
+  f1.send({ t: "bridge", id: 1, token: "t", request: { op: "desk.read", callId: "c1" } });
+  const err = await waiting;
+  assert.ok(err instanceof Error && /cannot be encoded/.test(err.message), String(err));
+  f1.exit(); await p1.exited;
+
+  // 2. Multi-chunk net.data loop does not hang when net.close arrives after the first slice.
+  const f2 = fake();
+  const r2 = relayFake();
+  const p2 = await launchWith(f2, r2.port);
+  f2.send({ t: "net.open", id: 1, host: "docs.example.com", port: 443 });
+  await waitFor("opened", () => f2.written.some((m) => m.t === "net.opened" && m.id === 1));
+  const sending = r2.opened[0]!.events.data(new Uint8Array(PROCESS_LIMITS.netChunkBytes * 2 + 10));
+  await waitFor("first chunk", () => f2.written.filter((m) => m.t === "net.data").length === 1);
+  f2.send({ t: "net.close", id: 1 });
+  await sending;
+  assert.equal(f2.written.filter((m) => m.t === "net.data").length, 1, "no second chunk sent after close");
+  f2.exit(); await p2.exited;
+});

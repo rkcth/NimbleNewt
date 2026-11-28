@@ -272,10 +272,17 @@ export class SandboxLauncher {
     const caps = this.#limitCaps ?? { platform: this.#config.platform ?? process.platform, cgroupScope: false, escapeDollar: false, prlimit: false, taskset: false, passEnv: {} };
     // One rotation step per launch, used by the recorded plan and the real one alike.
     const pin = { coreOffset: limits.cpus === undefined ? 0 : nextCoreOffset(limits.cpus) };
-    const limited = limitedPlan(makePlan(), limits, caps, pin);
+    const initialPlan = makePlan();
+    const releaseInitial = async (): Promise<void> => {
+      if (recipe.mode === "sandboxed") { try { await this.#backend?.release?.(initialPlan); } catch { /* best effort on aborted launch */ } }
+    };
+    const limited = limitedPlan(initialPlan, limits, caps, pin);
     if (request.requireEnforced === true) {
       const weak = limited.report.filter((r) => r.enforced !== "full");
-      if (weak.length > 0) throw new SandboxError("unavailable", `these limits cannot be fully enforced on this host: ${weak.map((r) => `${r.limit} (${r.detail})`).join("; ")}`, { limitFailures: weak.map((r) => ({ limit: r.limit, enforced: r.enforced as "partial" | "none", detail: r.detail })) });
+      if (weak.length > 0) {
+        await releaseInitial();
+        throw new SandboxError("unavailable", `these limits cannot be fully enforced on this host: ${weak.map((r) => `${r.limit} (${r.detail})`).join("; ")}`, { limitFailures: weak.map((r) => ({ limit: r.limit, enforced: r.enforced as "partial" | "none", detail: r.detail })) });
+      }
     }
     const record: LaunchRecord = {
       limits: limited.report,
@@ -283,7 +290,10 @@ export class SandboxLauncher {
       commandDigest: sha256(canonical(command)), ...(authority === undefined ? {} : { authority }), unprotectedSubpaths: recipe.unprotectedSubpaths, ...(recipe.route === undefined ? {} : { route: recipe.route }),
       ...(recipe.mode === "sandboxed" && this.#backend?.auditDetails !== undefined ? { backendDetails: this.#backend.auditDetails() } : {}),
     };
-    try { await this.#config.audit(record); } catch (error) { throw new SandboxError("audit_failed", `the launch could not be recorded, so it did not happen: ${(error as Error).message}`, { cause: error }); }
+    try { await this.#config.audit(record); } catch (error) {
+      await releaseInitial();
+      throw new SandboxError("audit_failed", `the launch could not be recorded, so it did not happen: ${(error as Error).message}`, { cause: error });
+    }
     // Planned only now, after the record is written, so the checks the plan repeats run as close to the start as possible.
     // The disk figure the sampling monitor starts from, taken before the process exists so that nothing it writes is in it.
     const dirs = [recipe.workdir, recipe.home, recipe.scratch];

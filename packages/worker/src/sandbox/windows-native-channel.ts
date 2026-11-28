@@ -282,7 +282,9 @@ export class ChannelRelay {
     this.#framesFromWorker++;
     if (f.kind === "m") {
       // A fault (the guard, the drain bound, the caller's end) stops the wait; the line is then not counted as taken, and the pass ends on the fault.
-      await Promise.race([this.#d.ports.output.write(`${f.payload}\n`), this.#faultedSignal]);
+      const writing = this.#d.ports.output.write(`${f.payload}\n`);
+      writing.catch(() => undefined);
+      await Promise.race([writing, this.#faultedSignal]);
       this.#lastTaken = Date.now();
       return;
     }

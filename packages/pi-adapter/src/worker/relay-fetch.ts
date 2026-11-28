@@ -12,6 +12,7 @@ interface Pending {
   chunk?: (bytes: Uint8Array) => void;
   end?: () => void;
   errorStream?: (error: unknown) => void;
+  cleanup?: () => void;
 }
 
 export interface RelayFetch {
@@ -89,19 +90,33 @@ export function relayFetch(relayBase: string, send: (message: FromChild) => void
           entry.end = () => { try { controller.close(); } catch { /* already closed */ } };
           entry.errorStream = (error) => { try { controller.error(error); } catch { /* already closed */ } };
         },
-        cancel() { if (pending.delete(id)) send({ t: "fetch.abort", id }); },
+        cancel() {
+          const removed = pending.get(id);
+          if (pending.delete(id)) {
+            removed?.cleanup?.();
+            send({ t: "fetch.abort", id });
+          }
+        },
       });
       entry.head = (response) => resolve(response);
       pending.set(id, entry);
       const onAbort = (): void => {
         if (!pending.delete(id)) return;
+        entry.cleanup?.();
         send({ t: "fetch.abort", id });
         reject(abortError());
         entry.errorStream?.(abortError());
       };
+      entry.cleanup = () => { signal?.removeEventListener("abort", onAbort); };
       signal?.addEventListener("abort", onAbort, { once: true });
       entry.stream = stream;
-      send({ t: "fetch", id, url, method, headers: list, ...(body === undefined || body.length === 0 ? {} : { body: body.toString("base64") }) });
+      try {
+        send({ t: "fetch", id, url, method, headers: list, ...(body === undefined || body.length === 0 ? {} : { body: body.toString("base64") }) });
+      } catch (error) {
+        pending.delete(id);
+        entry.cleanup();
+        reject(error);
+      }
     });
   };
 
@@ -117,15 +132,16 @@ export function relayFetch(relayBase: string, send: (message: FromChild) => void
           const bodyless = BODYLESS.has(message.status);
           entry.fail = () => undefined;
           entry.head?.(new Response(bodyless ? null : (stream ?? null), { status: message.status, statusText: message.statusText, headers: message.headers.map(([k, v]) => [k, v] as [string, string]) }));
-          if (bodyless) pending.delete(message.id);
+          if (bodyless) { pending.delete(message.id); entry.cleanup?.(); }
           return true;
         }
         case "fetch.chunk": pending.get(message.id)?.chunk?.(new Uint8Array(Buffer.from(message.data, "base64"))); return true;
-        case "fetch.end": { const entry = pending.get(message.id); pending.delete(message.id); entry?.end?.(); return true; }
+        case "fetch.end": { const entry = pending.get(message.id); pending.delete(message.id); entry?.cleanup?.(); entry?.end?.(); return true; }
         case "fetch.error": {
           const entry = pending.get(message.id);
           pending.delete(message.id);
           if (entry === undefined) return true;
+          entry.cleanup?.();
           const error = new TypeError(`fetch failed: ${safeText(message.message, 1000)}`);
           entry.fail(error);
           entry.errorStream?.(error);
@@ -138,6 +154,7 @@ export function relayFetch(relayBase: string, send: (message: FromChild) => void
     closeAll(reason, options) {
       for (const [id, entry] of [...pending]) {
         pending.delete(id);
+        entry.cleanup?.();
         // On a lease loss the host is told too (card G08): it holds the call to the model, and without this it went on reading the reply (and the model on writing it) after the lease ended, until the host stopped the attempt.
         if (options?.abortAtHost === true) { try { send({ t: "fetch.abort", id }); } catch { /* the channel is gone; the host ends its calls with the process */ } }
         const error = new TypeError(`fetch failed: ${reason}`);
