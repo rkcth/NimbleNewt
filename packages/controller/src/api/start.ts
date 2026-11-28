@@ -20,7 +20,7 @@ import { ObservationService } from "../observations/observations.js";
 import { LessonService } from "../lessons/lessons.js";
 import { ExperimentService } from "../experiments/experiments.js";
 import { AdoptionService } from "../adoptions/adoptions.js";
-import { OwnCodeService, ownCodeStopNotice } from "../owncode/owncode.js";
+import { OwnCodeLaunchService, OwnCodeService, ownCodeStopNotice } from "../owncode/index.js";
 import { installationGuards, programRoot } from "../owncode/separate.js";
 import { shareableCite } from "../meetings/shareable.js";
 import { reassignWarningSink } from "../meetings/reassign-warning.js";
@@ -414,6 +414,7 @@ export interface Controller {
     /** Guided editing of the model providers, and the address and credential name of each one's model server (card U14). */
     readonly setupProviders: SetupProviderService;
     readonly localHost: LocalHostSettingService;
+    readonly ownCodeLaunch: OwnCodeLaunchService;
   };
   /** The dispatcher and the driver of its loops, when `dispatch` was given and the dispatcher could be provisioned. */
   readonly dispatch?: DispatchHandle;
@@ -813,6 +814,7 @@ async function startControllerWith(options: StartOptions, takeLock: (() => Promi
     // Card B06: optional agent work on NimbleNewt's own code (off by default). Its start gate is part of the attempt gate: no attempt starts in the NimbleNewt development project without an approved request.
     // Its third slice: the development project works only in a checkout of its own, apart from the folders this controller runs from (judged from the project's records against these, at every start).
     const ownCode = OwnCodeService.withEpoch(storage, epoch, { projects, checkout: { places: (projectId, limit) => resources.localPlaces(projectId, limit), guarded: installationGuards({ programRoot: programRoot(), runtime: dirname(process.execPath), ...(dataDirectory === undefined ? {} : { dataDirectory }), ...(options.storage.kind === "sqlite" ? { databaseFile: resolve(options.storage.path) } : {}), ...(stateDirectory === undefined ? {} : { stateDirectory }), ...(options.releases === undefined ? {} : { releaseRoot: options.releases.root, ...(options.releases.incoming === undefined ? {} : { releaseIncoming: options.releases.incoming }) }), ...(options.artifacts === undefined ? {} : { artifactDirectory: resolve(options.artifacts.directory) }), ...(options.backup === undefined ? {} : { backupDirectory: resolve(options.backup.directory) }), ...ownCodeExtraGuards(options) }) } });
+    const ownCodeLaunch = OwnCodeLaunchService.withEpoch(storage, epoch);
     const assignments = AssignmentService.withEpoch(storage, epoch, projects, { attemptGate: async (taskId, harness) => catalog.checkAttempt(await contracts.recoveryOf(taskId), harness) ?? (await ownCode.checkAttempt(taskId)) });
     const waits = WaitService.withEpoch(storage, epoch, assignments);
     const desks = DeskService.withEpoch(storage, epoch);
@@ -2104,7 +2106,7 @@ async function startControllerWith(options: StartOptions, takeLock: (() => Promi
     // Records made before the kept-secret rule are told to the owner (task T4b); each is already refused where it is used. A failure here never stops the controller.
     await reportKeptSecretUses(keptSecretUses, notifications, (m) => options.onInternalError?.(new Error(m)));
     return {
-      api, storage, epoch, check, filesystems, prerequisites, services: { integratorLeases, integratorWake, landingQueue: landingQueueOps, wipBackup, maintenance, ...(agentSites === undefined ? {} : { agentSites }), ...(agentMounts === undefined ? {} : { agentMounts }), setupProviders, localHost, environments: environmentsWatched, retention, retirement, retentionSettings, barrierWork: work, ...(backups === undefined ? {} : { backups }), acceptance, catalog: catalogService, workEnd, scratchCleanup, records, activity, continuations, resumes, handoffs, cutover, fallback, principals, taskCredentials, grants, projects, assignments, waits, stall, desks, histories, retrieval, inquiries, agents, harnesses: catalog, contracts, graph, resources, plans, responsibilities, reviews, conversations, configuration, routing, pauses, branches, jobs },
+      api, storage, epoch, check, filesystems, prerequisites, services: { integratorLeases, integratorWake, landingQueue: landingQueueOps, wipBackup, maintenance, ...(agentSites === undefined ? {} : { agentSites }), ...(agentMounts === undefined ? {} : { agentMounts }), setupProviders, localHost, ownCodeLaunch, environments: environmentsWatched, retention, retirement, retentionSettings, barrierWork: work, ...(backups === undefined ? {} : { backups }), acceptance, catalog: catalogService, workEnd, scratchCleanup, records, activity, continuations, resumes, handoffs, cutover, fallback, principals, taskCredentials, grants, projects, assignments, waits, stall, desks, histories, retrieval, inquiries, agents, harnesses: catalog, contracts, graph, resources, plans, responsibilities, reviews, conversations, configuration, routing, pauses, branches, jobs },
       ...(chat === undefined ? {} : { chat }), ...(coordinator === undefined ? {} : { coordinator }),
       ...(dispatch === undefined ? {} : { dispatch }), ...(tools === undefined ? {} : { tools }), ...(jobRuns === undefined ? {} : { jobRuns }), ...(jobsAtStart === undefined ? {} : { jobsAtStart }), ...(mcpJobs === undefined ? {} : { mcpJobs }), ...(dispatchProblem === undefined ? {} : { dispatchProblem }),
       ...(transport === undefined ? {} : { conversationUrl: transport.url }), ...(webChat === undefined ? {} : { webChat }),

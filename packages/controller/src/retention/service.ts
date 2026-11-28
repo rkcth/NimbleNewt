@@ -62,7 +62,7 @@ const GROWTH_KINDS = ["responsibility-check", "stall-concern", "responsibility-i
  * Kinds added since by cards B04, B05, B06 and M05, counted by card K06 (no rule removes them yet): adoptions and experiments (an ended one leaves its project's list of 300 but is kept), their per-project
  * indexes, the looks at affected work and their pending list, the requests to work on NimbleNewt's own code and their task links, settings and index, and the list of open owner inquiries.
  */
-const RECENT_KINDS = ["adoption", "adoption-index", "experiment", "experiment-index", "adoption-look", "adoption-looks", "owncode-request", "owncode-task", "owncode-index", "owncode-settings", "meeting-floor-inquiries"] as const;
+const RECENT_KINDS = ["adoption", "adoption-index", "experiment", "experiment-index", "adoption-look", "adoption-looks", "owncode-request", "owncode-task", "owncode-index", "owncode-settings", "owncode-launch", "owncode-launch-index", "meeting-floor-inquiries"] as const;
 /**
  * Kinds card P10b added (no rule removes them): a landing branch's wake record (one per project and branch), a woken landing task's record (one per wake made) and a landing charge's pin of its budget task (one per
  * charge of a landing task, kept for good). Named here as text (`landing/integrator-wake.ts` owns them), so retention takes no import from the landing package.
@@ -1469,5 +1469,5 @@ export class RetentionService {
 }
 
 /** The kinds in an export, in order. Secret-bearing kinds are absent by design. */
-export const EXPORT_KINDS = ["project", "task", "desk-record", "summary-record", "artifact", "retention-archive", "responsibility-check", "stall-concern", "responsibility-incident", "adoption", "experiment", "adoption-look", "owncode-request"] as const;
+export const EXPORT_KINDS = ["project", "task", "desk-record", "summary-record", "artifact", "retention-archive", "responsibility-check", "stall-concern", "responsibility-incident", "adoption", "experiment", "adoption-look", "owncode-request", "owncode-launch"] as const;
 const archiveIdOf = (recordId: string): string => `arc-${recordId}`;

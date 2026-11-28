@@ -4,9 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { AgentService } from "../agents/index.js";
+import { startController } from "../api/index.js";
+import { ManualTimer } from "../dispatch/testing/timer.js";
+import { PI } from "../dispatch/testing/world.js";
 import { DomainError, type DomainErrorCode } from "../domain/errors.js";
 import { ProjectService } from "../domain/service.js";
 import { backends, stopServer } from "../domain/testing/backends.js";
+import type { EnvironmentFacts, FilesystemDetector } from "../environment/index.js";
 import { PrincipalService, type Principal } from "../security/index.js";
 import { OwnCodeLaunchService, OwnCodeService, type LaunchExplanation } from "./index.js";
 
@@ -142,3 +146,45 @@ for (const backend of backends) {
     }
   });
 }
+
+const ext4: FilesystemDetector = async () => ({ type: "ext4", network: false });
+const supported: EnvironmentFacts = { platform: "linux", arch: "x64", osRelease: "6.8.0-generic", nodeVersion: "22.19.0" };
+
+test("startController wires ownCodeLaunch and K06 retention counts and exports owncode-launch records", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nn-b06-start-"));
+  const devDir = mkdtempSync(join(tmpdir(), "nn-b06-dev-"));
+  const c = await startController({
+    storage: { kind: "sqlite", path: join(dir, "c.sqlite") }, argv: [], env: {}, print: () => undefined, facts: supported, filesystem: ext4, features: [], harnesses: [PI],
+    dispatch: { timer: new ManualTimer(), manual: true, route: async () => ({ route: "cloud/small", harness: "pi", role: "worker", request: { contextTokens: 1000, needs: [], data: "cloud-allowed", paidAuthorized: true } }) },
+  });
+  try {
+    const s = c.services;
+    const boot = await s.principals.bootstrapOwner({ name: "rob" });
+    const owner = await s.principals.authenticate(boot.token);
+    const devProj = (await s.projects.createProject({ commandId: cid("sp"), actor: owner.id, name: "Dev" })).id;
+    await s.resources.bindResource(owner, { commandId: cid("sr"), projectId: devProj, kind: "repository", label: "dev-repo", locator: devDir, access: "write" } as never);
+    const devAg = await s.agents.create(owner, { commandId: cid("sag"), friendlyName: "Dev" });
+    const devTok = (await s.principals.issueCredential(owner, `agent:${devAg.id}`)).token;
+    const dev = await s.principals.authenticate(devTok);
+    const peerAg = await s.agents.create(owner, { commandId: cid("spg"), friendlyName: "Peer" });
+    const peer = await s.principals.authenticate((await s.principals.issueCredential(owner, `agent:${peerAg.id}`)).token);
+    const call = async (token: string, op: string, args: Record<string, unknown>, commandId?: string) => (await c.api.handle(token, { v: 1, op, ...(commandId === undefined ? {} : { commandId }), args } as never)) as any;
+    assert.ok((await call(boot.token, "owncode.enable", { projectId: devProj }, cid("sen"))).ok);
+    const reqId = (await call(devTok, "owncode.request", REQ_TEXT, cid("srq"))).result.id as string;
+    assert.ok((await call(boot.token, "owncode.decide", { requestId: reqId, expectedRevision: 1, decision: "approve" }, cid("sap"))).ok);
+    const propId = (await s.ownCodeLaunch.propose(dev, { commandId: cid("slp"), requestId: reqId, revisionRef: REV1, explanation: EXPLANATION })).id;
+    await s.ownCodeLaunch.review(peer, { commandId: cid("slr"), proposalId: propId, expectedRevision: 1, verdict: "approved", note: "verified" });
+    await s.ownCodeLaunch.approve(owner, { commandId: cid("sla"), proposalId: propId, expectedRevision: 2, expectedRevisionRef: REV1 });
+    assert.equal((await s.ownCodeLaunch.verifyApproval(propId, REV1)).valid, true);
+    const st = await s.retention.status(owner);
+    const growth = st.growth as Record<string, number>;
+    assert.equal(growth["owncode-launch"], 1);
+    assert.equal(growth["owncode-launch-index"], 1);
+    const exp = await s.retention.export(owner, { projectId: devProj, limit: 200 });
+    assert.ok(exp.items.some((r) => r.kind === "owncode-launch" && r.id === propId), "project export includes owncode-launch");
+  } finally {
+    await c.close();
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(devDir, { recursive: true, force: true });
+  }
+});

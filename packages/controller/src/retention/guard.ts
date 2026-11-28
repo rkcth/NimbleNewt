@@ -115,6 +115,7 @@ export const METERED: Readonly<Record<string, Metered>> = {
   adoption: { project: (b) => str(b["projectId"]), agent: (b) => str(b["requestedBy"]), bytes: bodySize, createsOnly: true },
   experiment: { project: (b) => str(b["projectId"]), agent: (b) => str(b["proposedBy"]), bytes: bodySize, createsOnly: true },
   "owncode-request": { project: (b) => str(b["projectId"]), agent: (b) => str(b["requestedBy"]), bytes: bodySize, createsOnly: true },
+  "owncode-launch": { project: (b) => str(b["projectId"]), agent: (b) => str(b["proposedBy"]), bytes: bodySize, createsOnly: true },
 };
 
 export interface Usage { readonly byProject: ReadonlyMap<string, number>; readonly byAgent: ReadonlyMap<string, number>; readonly partial: boolean; readonly at: number }
