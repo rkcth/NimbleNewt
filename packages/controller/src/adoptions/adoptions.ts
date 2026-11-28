@@ -92,6 +92,7 @@ const ADOPTION_ID = /^adp-[a-z2-7]{20}$/;
 const EXPERIMENT_ID = /^exp-[a-z2-7]{20}$/;
 const TOOL_NAME = /^[a-z0-9_][a-z0-9_.-]{0,119}$/;
 const TOOL_VERSION = /^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(-[0-9a-z][0-9a-z.-]{0,30})?$/;
+export interface WithdrawnToolRecord { readonly adoptionId: string; readonly why: "regression" | "decision"; readonly digest?: string }
 interface IndexBody {
   readonly ids: readonly string[];
   /** Target key to the one open (asked or in force) adoption of it. */
@@ -100,8 +101,10 @@ interface IndexBody {
   readonly waiting?: Readonly<Record<string, string>>;
   /** How many ended adoptions have left the list (kept, readable by ID). */
   readonly archived?: number;
+  /** Tool target keys withdrawn in this project (cleared when re-adopted into `active`); consulted by `CatalogService.authorizeRun` so future use stops. */
+  readonly withdrawn?: Readonly<Record<string, WithdrawnToolRecord>>;
 }
-interface Index { readonly ids: readonly string[]; readonly open: Readonly<Record<string, string>>; readonly waiting: Readonly<Record<string, string>>; readonly archived: number; readonly revision: number }
+interface Index { readonly ids: readonly string[]; readonly open: Readonly<Record<string, string>>; readonly waiting: Readonly<Record<string, string>>; readonly archived: number; readonly withdrawn: Readonly<Record<string, WithdrawnToolRecord>>; readonly revision: number }
 const OPEN: readonly AdoptionStatus[] = ["requested", "active"];
 
 /** One open adoption per key: a practice per experiment, a tool version per project (whichever experiment asks). */
@@ -155,7 +158,7 @@ export class AdoptionService {
         const nowIso = this.#runner.now();
         const body: AdoptionBody = { projectId: exp.projectId, experimentId, criteriaDigest: exp.criteriaDigest!, target, requestedBy: by.id, reason, status: "requested", reports: [], reportCount: 0, history: [{ at: nowIso, by: by.id, to: "requested" }] };
         const ref: AggregateRef = { kind: "adoption", id };
-        return { ref, creates: true, changes: [{ type: "create", ref, body: clean(body) }, this.#indexChange(exp.projectId, index, { ids: kept.ids, open: { ...index.open, [key]: id }, waiting: { ...index.waiting, [id]: by.id }, archived: index.archived + kept.archived.length })], detail: { projectId: exp.projectId, experimentId } };
+        return { ref, creates: true, changes: [{ type: "create", ref, body: clean(body) }, this.#indexChange(exp.projectId, index, { ids: kept.ids, open: { ...index.open, [key]: id }, waiting: { ...index.waiting, [id]: by.id }, archived: index.archived + kept.archived.length, withdrawn: index.withdrawn })], detail: { projectId: exp.projectId, experimentId } };
       },
     })));
     return { id: result.id, replayed: result.replayed };
@@ -195,10 +198,13 @@ export class AdoptionService {
         const key = targetKey(b.experimentId, b.target);
         if (index.open[key] !== id) throw new DomainError("integrity", `adoption ${id} is not the open adoption of ${key}`);
         const next: AdoptionBody = { ...b, status: "active", approvedBy: by.id, review, grantBasis, ...(targetDigest === undefined ? {} : { targetDigest }), history: this.#history(b, nowIso, by.id, "active") };
-        // Approved, it no longer waits for a review, so it leaves its asker's waiting count in the same write (it stays open).
+        // Approved, it no longer waits for a review, so it leaves its asker's waiting count in the same write (it stays open). Re-adopting a previously withdrawn tool clears its withdrawal stop.
         const { [id]: _w, ...waiting } = index.waiting;
         void _w;
-        return { ref: { kind: "adoption", id }, creates: false, changes: [{ type: "update", ref: { kind: "adoption", id }, expectedRevision: got.found.revision, body: clean(next) }, this.#indexChange(b.projectId, index, { ...index, waiting })], detail: { projectId: b.projectId } };
+        const { [key]: _wd, ...restWithdrawn } = index.withdrawn;
+        void _wd;
+        const withdrawn = b.target.kind === "tool" ? restWithdrawn : index.withdrawn;
+        return { ref: { kind: "adoption", id }, creates: false, changes: [{ type: "update", ref: { kind: "adoption", id }, expectedRevision: got.found.revision, body: clean(next) }, this.#indexChange(b.projectId, index, { ...index, waiting, withdrawn })], detail: { projectId: b.projectId } };
       },
     })));
     return { revision: result.revision };
@@ -247,7 +253,7 @@ export class AdoptionService {
         const next: AdoptionBody = { ...b, reports: [...b.reports, report].slice(-ADOPTION_LIMITS.reports), reportCount: n,
           ...(out ? { status: "withdrawn" as const, withdrawnWhy: "regression" as const, withdrawnBy: by.id, history: this.#history(b, nowIso, by.id, "withdrawn", `regression: ${regressed.join(", ")}`) } : {}) };
         const changes: Change[] = [{ type: "update", ref: { kind: "adoption", id }, expectedRevision: got.found.revision, body: clean(next) }];
-        if (out) changes.push(await this.#release(b, id), ...(await this.#lookStart(b, id, "regression")));
+        if (out) changes.push(await this.#release(b, id, "regression"), ...(await this.#lookStart(b, id, "regression")));
         return { ref: { kind: "adoption", id }, creates: false, changes, detail: { projectId: b.projectId, report: n, regressed: regressed.length } };
       },
     })));
@@ -362,21 +368,48 @@ export class AdoptionService {
         const nowIso = this.#runner.now();
         const next: AdoptionBody = { ...b, status: to, ...(to === "withdrawn" ? { withdrawnWhy: "decision" as const, withdrawnBy: by.id } : {}), history: this.#history(b, nowIso, by.id, to, reason) };
         const look = to === "withdrawn" ? await this.#lookStart(b, id, "decision") : [];
-        return { ref: { kind: "adoption", id }, creates: false, changes: [{ type: "update", ref: { kind: "adoption", id }, expectedRevision: got.found.revision, body: clean(next) }, await this.#release(b, id), ...look], detail: { projectId: b.projectId } };
+        return { ref: { kind: "adoption", id }, creates: false, changes: [{ type: "update", ref: { kind: "adoption", id }, expectedRevision: got.found.revision, body: clean(next) }, await this.#release(b, id, to === "withdrawn" ? "decision" : undefined), ...look], detail: { projectId: b.projectId } };
       },
     })));
     return { revision: result.revision };
   }
 
+  /**
+   * Whether an exact tool version was withdrawn from adoption in `projectId` (and not re-adopted since): what `CatalogService.authorizeRun` consults so regression/withdrawal stops future use
+   * while leaving paused/existing dependent tasks and other projects unaffected. Single O(1) read of the project's adoption index.
+   */
+  async withdrawnTool(projectId: string, name: string, version: string, digest?: string): Promise<{ readonly adoptionId: string; readonly why: "regression" | "decision" } | undefined> {
+    const project = checkProjectId(projectId);
+    if (!TOOL_NAME.test(name) || !TOOL_VERSION.test(version)) return undefined;
+    const index = await this.#index(project, false);
+    const key = targetKey("", { kind: "tool", name, version });
+    const entry = index.withdrawn[key];
+    if (entry === undefined) return undefined;
+    const openId = index.open[key];
+    if (openId !== undefined) {
+      const open = (await this.#runner.get("adoption", openId))?.body as unknown as AdoptionBody | undefined;
+      if (open?.status === "active") return undefined;
+    }
+    if (digest !== undefined && entry.digest !== undefined && entry.digest !== digest) return undefined;
+    return { adoptionId: entry.adoptionId, why: entry.why };
+  }
+
   /** The index change that frees the target of an adoption that is no longer open (in the same write as its status). */
-  async #release(b: AdoptionBody, id: string): Promise<Change> {
+  async #release(b: AdoptionBody, id: string, withdrawnWhy?: "regression" | "decision"): Promise<Change> {
     const index = await this.#index(b.projectId);
     const key = targetKey(b.experimentId, b.target);
     if (index.open[key] !== id) throw new DomainError("integrity", `adoption ${id} is not the open adoption of ${key}`);
     const { [key]: _gone, ...open } = index.open;
     const { [id]: _waited, ...waiting } = index.waiting;
     void _gone; void _waited;
-    return this.#indexChange(b.projectId, index, { ...index, open, waiting });
+    let withdrawn = index.withdrawn;
+    if (withdrawnWhy !== undefined && b.target.kind === "tool") {
+      const next: Record<string, WithdrawnToolRecord> = { ...index.withdrawn, [key]: { adoptionId: id, why: withdrawnWhy, ...(b.targetDigest === undefined ? {} : { digest: b.targetDigest }) } };
+      const keys = Object.keys(next);
+      if (keys.length > ADOPTION_LIMITS.listed) delete next[keys[0]!];
+      withdrawn = next;
+    }
+    return this.#indexChange(b.projectId, index, { ...index, open, waiting, withdrawn });
   }
 
   /** The changes that start the look at affected work, in the withdrawal's own write. */
@@ -482,22 +515,31 @@ export class AdoptionService {
   async #index(projectId: string, writing = true): Promise<Index> {
     const found = await this.#runner.get("adoption-index", projectId);
     const b = found?.body as unknown as IndexBody | undefined;
-    if (found === undefined || b === undefined) return { ids: [], open: {}, waiting: {}, archived: 0, revision: 0 };
+    if (found === undefined || b === undefined) return { ids: [], open: {}, waiting: {}, archived: 0, withdrawn: {}, revision: 0 };
     const archived = typeof b.archived === "number" && Number.isSafeInteger(b.archived) && b.archived >= 0 ? b.archived : 0;
     const isMap = (m: unknown): m is Record<string, string> => m !== null && typeof m === "object" && !Array.isArray(m);
-    if (!writing || isMap(b.waiting)) return { ids: b.ids, open: b.open, waiting: isMap(b.waiting) ? b.waiting : {}, archived, revision: found.revision };
+    const withdrawn: Record<string, WithdrawnToolRecord> = {};
+    if (b.withdrawn !== null && typeof b.withdrawn === "object" && !Array.isArray(b.withdrawn)) {
+      for (const [k, v] of Object.entries(b.withdrawn)) {
+        if (v !== null && typeof v === "object" && typeof v.adoptionId === "string" && ADOPTION_ID.test(v.adoptionId) && (v.why === "regression" || v.why === "decision")) {
+          withdrawn[k] = { adoptionId: v.adoptionId, why: v.why, ...(typeof v.digest === "string" ? { digest: v.digest } : {}) };
+        }
+      }
+    }
+    if (!writing || isMap(b.waiting)) return { ids: b.ids, open: b.open, waiting: isMap(b.waiting) ? b.waiting : {}, archived, withdrawn, revision: found.revision };
     // An index written before the retention slice (or a damaged waiting map): the asked adoptions are found among the open ones (at most ADOPTION_LIMITS.open reads), and written with the next change of the index.
     const waiting: Record<string, string> = {};
     for (const openId of Object.values(b.open).slice(0, ADOPTION_LIMITS.open)) {
       const a = (await this.#runner.get("adoption", openId))?.body as unknown as AdoptionBody | undefined;
       if (a?.status === "requested" && typeof a.requestedBy === "string") waiting[openId] = a.requestedBy;
     }
-    return { ids: b.ids, open: b.open, waiting, archived, revision: found.revision };
+    return { ids: b.ids, open: b.open, waiting, archived, withdrawn, revision: found.revision };
   }
 
-  #indexChange(projectId: string, index: { revision: number }, next: { ids: readonly string[]; open: Readonly<Record<string, string>>; waiting: Readonly<Record<string, string>>; archived: number }): Change {
+  #indexChange(projectId: string, index: { revision: number }, next: { ids: readonly string[]; open: Readonly<Record<string, string>>; waiting: Readonly<Record<string, string>>; archived: number; withdrawn: Readonly<Record<string, WithdrawnToolRecord>> }): Change {
     const ref: AggregateRef = { kind: "adoption-index", id: projectId };
-    const body = { ids: [...next.ids], open: { ...next.open }, waiting: { ...next.waiting }, archived: next.archived } as unknown as JsonObject;
+    const hasWithdrawn = Object.keys(next.withdrawn).length > 0;
+    const body = { ids: [...next.ids], open: { ...next.open }, waiting: { ...next.waiting }, archived: next.archived, ...(hasWithdrawn ? { withdrawn: { ...next.withdrawn } } : {}) } as unknown as JsonObject;
     return index.revision === 0 ? { type: "create", ref, body } : { type: "update", ref, expectedRevision: index.revision, body };
   }
 

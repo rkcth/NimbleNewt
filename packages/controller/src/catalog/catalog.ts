@@ -337,13 +337,18 @@ export interface RegisterCommand extends NoActor {
  * refuses another desk's content and copies of it); shared and system releases are the owner's and are separate versions, so a personal edit can never change a shared one. A skill carries
  * instructions only and cannot run anything; a run of a tool needs a grant naming it and the host to satisfy its manifest, and records who used which exact version, in which task and project.
  */
+/** Optional B05 adoption gate consulted by `authorizeRun`: answers when an exact tool version was withdrawn from adoption in `projectId` so future use stops. */
+export type AdoptionGate = (call: { readonly projectId: string; readonly name: string; readonly version: string; readonly digest: string }) => Promise<{ readonly adoptionId: string; readonly why: "regression" | "decision" } | undefined>;
+export interface CatalogOptions extends RunnerOptions { readonly adoptionGate?: AdoptionGate }
+
 export class CatalogService {
   readonly #runner: CommandRunner;
   readonly #desks: DeskService;
+  readonly #adoptionGate: AdoptionGate | undefined;
 
   readonly #revoked = new Set<(name: string, version: string, runningCalls: RunningCallsChoice | undefined, owner: Principal | undefined) => void>();
 
-  private constructor(runner: CommandRunner, desks: DeskService) { this.#runner = runner; this.#desks = desks; }
+  private constructor(runner: CommandRunner, desks: DeskService, adoptionGate?: AdoptionGate) { this.#runner = runner; this.#desks = desks; this.#adoptionGate = adoptionGate; }
 
   /**
    * Tells `listener` (name, version) after a revocation has been committed (T02b: what happens to work in flight is the listener's policy). A repeat of an already-committed revoke tells again, so a listener must be idempotent;
@@ -351,8 +356,9 @@ export class CatalogService {
    */
   onRevoked(listener: (name: string, version: string, runningCalls: RunningCallsChoice | undefined, owner: Principal | undefined) => void): () => void { this.#revoked.add(listener); return () => { this.#revoked.delete(listener); }; }
 
-  static withEpoch(storage: ControllerStorage, epoch: number, desks: DeskService, options: RunnerOptions = {}): CatalogService {
-    return new CatalogService(new CommandRunner(storage, epoch, options), desks);
+  static withEpoch(storage: ControllerStorage, epoch: number, desks: DeskService, options: CatalogOptions = {}): CatalogService {
+    const { adoptionGate, ...rest } = options;
+    return new CatalogService(new CommandRunner(storage, epoch, rest), desks, adoptionGate);
   }
 
   /** Registers a version. A personal one by an agent from its own work; a shared or system one by the owner. */
@@ -910,12 +916,22 @@ export class CatalogService {
     if (typeof host !== "object" || host === null || !OPERATING_SYSTEMS.includes(host.os) || !ARCHITECTURES.includes(host.arch)) invalid("host", "needs os, arch, interpreters, packages, cpus and memoryMb");
     const check = checkHost(v.manifest, host);
     if (!check.ok) return { ready: false, reasons: check.reasons };
+    // Card B05: a shared tool version withdrawn from adoption in this project stops future use; a task that already ran this exact version before withdrawal keeps it so paused dependencies can resume.
+    const checkWithdrawal = async (): Promise<void> => {
+      if (this.#adoptionGate === undefined || v.layer !== "toolbox") return;
+      const withdrawn = await this.#adoptionGate({ projectId, name: v.name, version: v.version, digest: v.digest });
+      if (withdrawn === undefined) return;
+      if (await this.#taskRanVersion(projectId, taskId, v.name, v.version, v.digest)) return;
+      throw new DomainError("forbidden", `${v.name} ${v.version} was withdrawn from adoption in ${projectId} (${withdrawn.why}, ${withdrawn.adoptionId}); future use is stopped`);
+    };
+    await checkWithdrawal();
     const useId = derivedId("use", scopedCommandId(by.id, command.commandId));
     const ref: AggregateRef = { kind: `catalog-usage-${projectId}`, id: useId };
     const usage: UsageBody = { versionId: v.id, name: v.name, version: v.version, digest: v.digest, usedBy: by.id, taskId, projectId, at: this.#runner.now() };
     await this.#runner.command("catalog.use", { commandId: scopedCommandId(by.id, command.commandId), actor: by.id }, async () => ({
       payload: { versionId: v.id, taskId, projectId },
       build: async () => {
+        await checkWithdrawal();
         // The version must still be unrevoked at the moment of the record: revoking changes the entry, and the record is written only if the entry is still as it was read here.
         const eref: AggregateRef = { kind: "catalog-entry", id: derivedId("cat", v.name) };
         const entry = await this.#runner.get(eref.kind, eref.id);
@@ -934,6 +950,21 @@ export class CatalogService {
     // A consumer's first run of a shared tool pins it to that version (card T08). Best effort: the run is never refused for it; a pin that could not be written is written at the next run.
     if (by.kind === "agent" && v.layer === "toolbox") await this.#pinFirstUse(by.id, v.name, v.version);
     return { ready: true, versionId: v.id, version: v.version, digest: v.digest };
+  }
+
+  /** Bounded check for whether `taskId` already ran this exact `(name, version, digest)` in `projectId` (allows paused/existing dependents to resume after a B05 withdrawal). */
+  async #taskRanVersion(projectId: string, taskId: string, name: string, version: string, digest: string): Promise<boolean> {
+    let after: string | undefined;
+    for (let pages = 0; pages < 20; pages++) {
+      const page = await this.#runner.list(`catalog-usage-${projectId}`, { ...(after === undefined ? {} : { afterId: after }), limit: 500 });
+      for (const a of page) {
+        after = a.id;
+        const u = a.body as unknown as UsageBody;
+        if (u.taskId === taskId && u.name === name && u.version === version && u.digest === digest) return true;
+      }
+      if (page.length < 500) return false;
+    }
+    return false;
   }
 
   /** The recorded uses in one project (a reader with `history.read` there, or the owner), in record-ID order (not time order), a page at a time: pass `next` back as `after`. Each project's uses are kept apart, so reading one never scans another's. */

@@ -1210,7 +1210,7 @@ async function startControllerWith(options: StartOptions, takeLock: (() => Promi
     const branchSettings = ProtectedBranchService.withEpoch(storage, epoch);
     // Typed commands (card T09b): the `nimblenewt.` names are the state-API operations, `toolbox.` and `a_<id>.` names come from the catalog.
     // ONE catalogue for the whole controller: its revocation listeners live on the instance, so the revoke path and the tool bridge must share it.
-    const catalogService = CatalogService.withEpoch(storage, epoch, desks);
+    const catalogService = CatalogService.withEpoch(storage, epoch, desks, { adoptionGate: (q) => adoptions.withdrawnTool(q.projectId, q.name, q.version, q.digest) });
     // Toolbox proposals (card T08): a decision is told to the author in its toolbox inbox, and also on the task the proposal names (a controller notice) when the author may be told about that task.
     const toolboxProposals = ToolboxProposalService.withEpoch(storage, epoch, catalogService, desks, {}, (n) => messages.noticeFromController(n));
     // The standing answer for running calls when a revoke names none (card T02c); an operator-given `tools.revocationPolicy` wins over it.
