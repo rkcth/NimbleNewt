@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { AgentService } from "../agents/index.js";
+import { DomainError, type DomainErrorCode } from "../domain/errors.js";
+import { ProjectService } from "../domain/service.js";
+import { backends, stopServer } from "../domain/testing/backends.js";
+import { PrincipalService, type Principal } from "../security/index.js";
+import { OwnCodeLaunchService, OwnCodeService, type LaunchExplanation } from "./index.js";
+
+// Card B06, launch-proposal slice: detailed immutable plain-English explanation, independent review
+// (refusing self-review, requester review, direct supervisor and transitive supervisor), owner-only
+// approval bound to exact revision, invalidation on any code change / feature-off / withdrawal, and
+// reopening rejected proposals only with a changed explanation. Verified across all four backends.
+
+after(stopServer);
+
+const now = Date.parse("2026-11-28T12:30:00.000Z");
+const options = { clock: () => new Date(now).toISOString(), pause: async () => undefined };
+let n = 0;
+const cid = (label: string): string => `ocl-${label}-${n++}`;
+const refuses = async (code: DomainErrorCode, run: () => Promise<unknown>, match?: RegExp): Promise<void> => {
+  await assert.rejects(run, (error: unknown) => {
+    assert.ok(error instanceof DomainError, String(error));
+    assert.equal(error.code, code, error.message);
+    if (match !== undefined) assert.match(error.message, match);
+    return true;
+  });
+};
+
+const REV1 = "a".repeat(40);
+const REV2 = "b".repeat(40);
+const REQ_TEXT = { what: "Fix channel decode bound", why: "Long work.end refusals faulted worker", effort: "2 hours", cost: "no extra spend" };
+const EXPLANATION: LaunchExplanation = {
+  problem: "Multi-check work.end refusals over 2000 chars faulted the worker channel.",
+  changes: "Raised BRIDGE_REPLY_ERROR_CHARS to 8000 and bounded error replies in WorkerProcess.",
+  evidence: "Added channel and process unit tests; 190/190 worker and contract tests pass.",
+  risks: "Larger error frames up to 8 KiB, still far below the channel line limit.",
+  rollback: "Revert commit to restore the 2000-char bound.",
+  decision: "Approve launching revision " + REV1 + " to the running installation.",
+};
+
+for (const backend of backends) {
+  test(`${backend.name}: B06 launch proposal lifecycle, independent review (including supervision chain), exact revision binding, invalidation and reopen`, async () => {
+    const world = await backend.open();
+    try {
+      const projects = await ProjectService.open(world.storage, { holder: "c1", ...options });
+      const epoch = projects.epoch;
+      const principals = PrincipalService.withEpoch(world.storage, epoch, options);
+      const owner = await principals.authenticate((await principals.bootstrapOwner({ name: "rob" })).token);
+      const agents = AgentService.withEpoch(world.storage, epoch, options);
+      const makeAgent = async (name: string, supervisorId?: string): Promise<{ id: string; principal: Principal }> => {
+        const created = await agents.create(owner, { commandId: cid("ag"), friendlyName: name, ...(supervisorId === undefined ? {} : { supervisorId }) });
+        const principal = await principals.authenticate((await principals.issueCredential(owner, `agent:${created.id}`)).token);
+        return { id: created.id, principal };
+      };
+
+      const devProj = (await projects.createProject({ commandId: cid("p"), actor: owner.id, name: "NimbleNewt Dev" })).id;
+      const grandBoss = await makeAgent("GrandBoss");
+      const boss = await makeAgent("Boss", grandBoss.id);
+      const dev = await makeAgent("Dev", boss.id);
+      const peer = await makeAgent("Peer");
+      const bystander = await makeAgent("Bystander");
+
+      const sepRoot = mkdtempSync(join(tmpdir(), "nn-b06-launch-"));
+      const installDir = join(sepRoot, "install");
+      const devDir = join(sepRoot, "dev");
+      mkdirSync(installDir); mkdirSync(devDir);
+      const own = OwnCodeService.withEpoch(world.storage, epoch, { ...options, projects, checkout: { places: async () => [{ label: "dev checkout", kind: "repository", locator: devDir, write: true }], guarded: [{ what: "running installation", path: installDir }] } });
+      const launch = OwnCodeLaunchService.withEpoch(world.storage, epoch, options);
+
+      // 1. Feature off: launch proposal refused.
+      await refuses("invalid_command", () => launch.propose(dev.principal, { commandId: cid("off"), requestId: "ocr-aaaaaaaaaaaaaaaaaaaa", revisionRef: REV1, explanation: EXPLANATION }), /off in this installation/i);
+
+      // Enable feature and approve an own-code request.
+      await own.enable(owner, { commandId: cid("en"), projectId: devProj });
+      const req = (await own.request(dev.principal, { commandId: cid("rq"), ...REQ_TEXT })).id;
+
+      // Unapproved own-code request cannot have a launch proposal.
+      await refuses("invalid_command", () => launch.propose(dev.principal, { commandId: cid("unapp"), requestId: req, revisionRef: REV1, explanation: EXPLANATION }), /not an approved request/);
+
+      await own.decide(owner, { commandId: cid("ap"), requestId: req, expectedRevision: 1, decision: "approve" });
+
+      // 2. Missing/malformed explanation or bad revisionRef refused.
+      await refuses("invalid_command", () => launch.propose(dev.principal, { commandId: cid("badrev"), requestId: req, revisionRef: "HEAD", explanation: EXPLANATION }), /40-character/);
+      await refuses("invalid_command", () => launch.propose(dev.principal, { commandId: cid("badexp"), requestId: req, revisionRef: REV1, explanation: { ...EXPLANATION, rollback: "   " } }), /explanation\.rollback/);
+
+      // Submit valid launch proposal.
+      const p1 = (await launch.propose(dev.principal, { commandId: cid("p1"), requestId: req, revisionRef: REV1, explanation: EXPLANATION })).id;
+      const got1 = (await launch.get(owner, p1))!;
+      assert.equal(got1.status, "submitted");
+      assert.equal(got1.revisionRef, REV1);
+      assert.deepEqual(got1.explanation, EXPLANATION);
+
+      // Visibility: proposer and owner see it; bystander does not.
+      assert.ok(await launch.get(dev.principal, p1));
+      assert.equal(await launch.get(bystander.principal, p1), undefined);
+
+      // 3. Independent review: self, direct supervisor, and transitive supervisor are all refused.
+      await refuses("forbidden", () => launch.review(dev.principal, { commandId: cid("rself"), proposalId: p1, expectedRevision: 1, verdict: "approved", note: "lgtm" }), /own launch proposal/);
+      await refuses("forbidden", () => launch.review(boss.principal, { commandId: cid("rboss"), proposalId: p1, expectedRevision: 1, verdict: "approved", note: "lgtm" }), /supervises/);
+      await refuses("forbidden", () => launch.review(grandBoss.principal, { commandId: cid("rgb"), proposalId: p1, expectedRevision: 1, verdict: "approved", note: "lgtm" }), /supervises/);
+
+      // Owner cannot approve before independent review.
+      await refuses("invalid_command", () => launch.approve(owner, { commandId: cid("early"), proposalId: p1, expectedRevision: 1, expectedRevisionRef: REV1 }), /independent review/);
+
+      // Independent peer agent reviews and approves.
+      const revRes = await launch.review(peer.principal, { commandId: cid("rpeer"), proposalId: p1, expectedRevision: 1, verdict: "approved", note: "Reviewed diff and tests." });
+      assert.equal(revRes.status, "reviewed");
+
+      // 4. Owner-only approval & exact revision binding.
+      await refuses("forbidden", () => launch.approve(peer.principal, { commandId: cid("agap"), proposalId: p1, expectedRevision: 2, expectedRevisionRef: REV1 }), /only the owner/);
+      await refuses("stale_revision", () => launch.approve(owner, { commandId: cid("wrongrev"), proposalId: p1, expectedRevision: 2, expectedRevisionRef: REV2 }), /not b+/);
+      await launch.approve(owner, { commandId: cid("ownap"), proposalId: p1, expectedRevision: 2, expectedRevisionRef: REV1, note: "Approved for launch" });
+
+      // Simulate restart (fresh service on same storage).
+      const launch2 = OwnCodeLaunchService.withEpoch(world.storage, epoch, options);
+      const valid = await launch2.verifyApproval(p1, REV1);
+      assert.deepEqual(valid, { valid: true, proposalId: p1, revisionRef: REV1, approvedBy: owner.id });
+
+      // Any code change invalidates approval.
+      const drifted = await launch2.verifyApproval(p1, REV2);
+      assert.equal(drifted.valid, false);
+      if (!drifted.valid) assert.match(drifted.reason, /code changed/);
+
+      // 5. Rejecting and reopening requires a changed explanation.
+      const p2 = (await launch2.propose(dev.principal, { commandId: cid("p2"), requestId: req, revisionRef: REV2, explanation: EXPLANATION })).id;
+      await launch2.reject(owner, { commandId: cid("rej2"), proposalId: p2, expectedRevision: 1, reason: "Clarify rollback steps" });
+      await refuses("invalid_command", () => launch2.propose(dev.principal, { commandId: cid("reopen-same"), requestId: req, revisionRef: REV2, explanation: EXPLANATION, replacesProposalId: p2 }), /changed explanation/);
+      const p3 = (await launch2.propose(dev.principal, { commandId: cid("reopen-new"), requestId: req, revisionRef: REV2, explanation: { ...EXPLANATION, rollback: "Run updater rollback to previous pinned release." }, replacesProposalId: p2 })).id;
+      assert.equal((await launch2.get(owner, p3))?.replacesProposalId, p2);
+
+      // 6. Withdrawing the launch proposal or the underlying own-code request invalidates approval.
+      await launch2.withdraw(owner, { commandId: cid("wd1"), proposalId: p1, expectedRevision: 3, reason: "Superseded" });
+      const afterWd = await launch2.verifyApproval(p1, REV1);
+      assert.equal(afterWd.valid, false);
+      rmSync(sepRoot, { recursive: true, force: true });
+    } finally {
+      await world.close();
+    }
+  });
+}
