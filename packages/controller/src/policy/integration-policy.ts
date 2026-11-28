@@ -143,6 +143,17 @@ export class IntegrationPolicyService {
     return this.#coerce(found.body as unknown as IntegrationBody, await this.#locked());
   }
 
+  /** Like `effective`, also reporting whether the installation lock currently holds `main-automatic` back (card P10c). */
+  async effectiveWithLock(projectId: string): Promise<IntegrationSettings & { lockedMainAutomatic: boolean; heldFrom?: Landing }> {
+    await this.ensure(projectId);
+    const found = await this.#runner.get(KIND, this.#id(projectId));
+    if (found === undefined) throw new DomainError("unavailable", `the integration policy of project ${projectId} could not be read`);
+    const body = found.body as unknown as IntegrationBody;
+    const locked = await this.#locked();
+    const settings = this.#coerce(body, locked);
+    return { ...settings, lockedMainAutomatic: locked, ...(settings.landing !== body.landing ? { heldFrom: body.landing } : {}) };
+  }
+
   /** The owner changes the project's policy; fields left out stay. A landing of `main-automatic` is refused while the installation lock is set. */
   async set(owner: Principal, command: NoActor & { projectId: string; landing?: Landing; integrator?: Integrator; requiredChecks?: readonly Check[]; refreshRounds?: number; expectedRevision?: number }): Promise<{ revision: number }> {
     this.#owner(owner, "change");
