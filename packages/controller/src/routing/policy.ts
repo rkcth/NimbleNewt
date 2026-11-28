@@ -26,10 +26,12 @@ export interface RouteEntry {
   readonly maxTokens?: number;
   /** The most tokens one reply of this route may spend reasoning (card W07): a cap, so a call that does not reason is not made to, and one that asks for more is given this much. Absent: no cap is sent. Less than `maxTokens` when both are set. */
   readonly reasoningTokens?: number;
+  /** The most visible-text tokens one meeting statement or reply of this route should target (card M00, proposal 6: limit visible text per route separately from hidden reasoning). At most `maxTokens` when both are set. */
+  readonly visibleTextTokens?: number;
 }
 
-/** A route's length and reasoning budget (card W07), as the relay applies it to one call. */
-export type RouteBudget = Pick<RouteEntry, "maxTokens" | "reasoningTokens">;
+/** A route's length, reasoning and visible-text budget (cards W07, M00), as the relay and meeting floor apply it to one call. */
+export type RouteBudget = Pick<RouteEntry, "maxTokens" | "reasoningTokens" | "visibleTextTokens">;
 
 export interface Exclusion {
   readonly target: { readonly kind: "provider" | "route"; readonly name: string };
@@ -79,7 +81,7 @@ export interface Selection {
   readonly candidates: readonly Candidate[];
 }
 
-export const ROUTING_LIMITS = { providers: 50, routes: 200, profiles: 20, perProfile: 20, roles: 50, exclusions: 100, name: 64, capability: 40, capabilities: 20, contextTokens: 10_000_000, reason: 500, maxTokens: 1_000_000, reasoningTokens: 1_000_000 } as const;
+export const ROUTING_LIMITS = { providers: 50, routes: 200, profiles: 20, perProfile: 20, roles: 50, exclusions: 100, name: 64, capability: 40, capabilities: 20, contextTokens: 10_000_000, reason: 500, maxTokens: 1_000_000, reasoningTokens: 1_000_000, visibleTextTokens: 1_000_000 } as const;
 
 const NAME = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
 export const ROUTE_PATTERN = /^[A-Za-z][A-Za-z0-9._-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
@@ -120,7 +122,7 @@ export function checkTable(value: unknown): Omit<RoutingTable, "exclusions"> {
     routeName(name, `table.routes.${name}`);
     const provider = name.slice(0, name.indexOf("/"));
     if (own(providers, provider) === undefined) invalid(`table.routes.${name}`, `names unknown provider ${provider}`);
-    const e = exact(raw, `table.routes.${name}`, ["contextTokens", "capabilities", "readTokensPerSecond", "writeTokensPerSecond", "maxTokens", "reasoningTokens"]);
+    const e = exact(raw, `table.routes.${name}`, ["contextTokens", "capabilities", "readTokensPerSecond", "writeTokensPerSecond", "maxTokens", "reasoningTokens", "visibleTextTokens"]);
     const ct = e["contextTokens"];
     if (typeof ct !== "number" || !Number.isSafeInteger(ct) || ct < 1 || ct > ROUTING_LIMITS.contextTokens) invalid(`table.routes.${name}.contextTokens`, `must be a whole number from 1 to ${ROUTING_LIMITS.contextTokens}`);
     const caps = e["capabilities"];
@@ -163,7 +165,7 @@ export function checkTable(value: unknown): Omit<RoutingTable, "exclusions"> {
  * both are set (reasoning and the answer share the reply's tokens on the OpenAI-compatible servers, and Anthropic's Messages API requires the reasoning budget to be below `max_tokens`). Absent fields stay absent.
  */
 export function checkBudget(e: Readonly<Record<string, unknown>>, field: string, contextTokens: number): RouteBudget {
-  const whole = (key: "maxTokens" | "reasoningTokens", max: number): number | undefined => {
+  const whole = (key: "maxTokens" | "reasoningTokens" | "visibleTextTokens", max: number): number | undefined => {
     const v = e[key];
     if (v === undefined) return undefined;
     if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 1 || v > max) return invalid(`${field}.${key}`, `must be a whole number of tokens from 1 to ${max}`);
@@ -171,8 +173,10 @@ export function checkBudget(e: Readonly<Record<string, unknown>>, field: string,
   };
   const maxTokens = whole("maxTokens", Math.min(ROUTING_LIMITS.maxTokens, contextTokens));
   const reasoningTokens = whole("reasoningTokens", ROUTING_LIMITS.reasoningTokens);
+  const visibleTextTokens = whole("visibleTextTokens", Math.min(ROUTING_LIMITS.visibleTextTokens, contextTokens));
   if (maxTokens !== undefined && reasoningTokens !== undefined && reasoningTokens >= maxTokens) invalid(`${field}.reasoningTokens`, `must be less than maxTokens (${maxTokens}): the reasoning is part of the reply`);
-  return { ...(maxTokens === undefined ? {} : { maxTokens }), ...(reasoningTokens === undefined ? {} : { reasoningTokens }) };
+  if (maxTokens !== undefined && visibleTextTokens !== undefined && visibleTextTokens > maxTokens) invalid(`${field}.visibleTextTokens`, `must be at most maxTokens (${maxTokens}): visible text is part of the reply`);
+  return { ...(maxTokens === undefined ? {} : { maxTokens }), ...(reasoningTokens === undefined ? {} : { reasoningTokens }), ...(visibleTextTokens === undefined ? {} : { visibleTextTokens }) };
 }
 
 /** Checks a request completely. */

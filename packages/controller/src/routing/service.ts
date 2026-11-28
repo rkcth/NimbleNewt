@@ -13,7 +13,7 @@ const ROUTING: AggregateRef = { kind: "routing-table", id: "routing" };
 const EMPTY: RoutingTable = { providers: {}, routes: {}, profiles: {}, roles: {}, exclusions: [] };
 const invalid = (field: string, message: string): never => { throw new DomainError("invalid_command", `${field}: ${message}`, { field }); };
 
-const budgetOf = (entry: RouteBudget): RouteBudget => ({ ...(entry.maxTokens === undefined ? {} : { maxTokens: entry.maxTokens }), ...(entry.reasoningTokens === undefined ? {} : { reasoningTokens: entry.reasoningTokens }) });
+const budgetOf = (entry: RouteBudget): RouteBudget => ({ ...(entry.maxTokens === undefined ? {} : { maxTokens: entry.maxTokens }), ...(entry.reasoningTokens === undefined ? {} : { reasoningTokens: entry.reasoningTokens }), ...(entry.visibleTextTokens === undefined ? {} : { visibleTextTokens: entry.visibleTextTokens }) });
 
 export interface RoutingBody extends RoutingTable {
   readonly updatedBy: string;
@@ -134,13 +134,13 @@ export class RoutingService {
    * Sets a route's length and reasoning budget (card W07): `maxTokens`, the most tokens one reply may hold, and `reasoningTokens`, the most of them it may spend reasoning. A field left out keeps its value; null removes it (the call then
    * keeps what the agent's runtime asks for). The whole table is checked again, so the bounds are the table's. It applies from the next model call of the route: the relay reads the table at every call.
    */
-  async setRouteBudget(owner: Principal, command: NoActor & { route: string; maxTokens?: number | null; reasoningTokens?: number | null }): Promise<{ revision: number; replayed: boolean; budget: RouteBudget }> {
+  async setRouteBudget(owner: Principal, command: NoActor & { route: string; maxTokens?: number | null; reasoningTokens?: number | null; visibleTextTokens?: number | null }): Promise<{ revision: number; replayed: boolean; budget: RouteBudget }> {
     this.#requireOwner(owner);
     const r = await this.#runner.command("routing.budget.set", { commandId: scopedCommandId(owner.id, command.commandId), actor: owner.id }, async () => {
-      onlyKnown(command, ["commandId", "route", "maxTokens", "reasoningTokens"]);
+      onlyKnown(command, ["commandId", "route", "maxTokens", "reasoningTokens", "visibleTextTokens"]);
       const route = typeof command.route === "string" && command.route.length >= 1 && command.route.length <= 200 ? command.route : invalid("route", "must be a provider/model route name");
-      if (command.maxTokens === undefined && command.reasoningTokens === undefined) invalid("maxTokens", "give maxTokens, reasoningTokens or both (null removes one)");
-      const asked = { ...(command.maxTokens === undefined ? {} : { maxTokens: command.maxTokens }), ...(command.reasoningTokens === undefined ? {} : { reasoningTokens: command.reasoningTokens }) };
+      if (command.maxTokens === undefined && command.reasoningTokens === undefined && command.visibleTextTokens === undefined) invalid("maxTokens", "give maxTokens, reasoningTokens or both (or visibleTextTokens; null removes one)");
+      const asked = { ...(command.maxTokens === undefined ? {} : { maxTokens: command.maxTokens }), ...(command.reasoningTokens === undefined ? {} : { reasoningTokens: command.reasoningTokens }), ...(command.visibleTextTokens === undefined ? {} : { visibleTextTokens: command.visibleTextTokens }) };
       return {
         payload: { route, ...asked } as unknown as JsonObject,
         build: async () => {
@@ -150,7 +150,7 @@ export class RoutingService {
           const entry = Object.hasOwn(before.routes, route) ? before.routes[route]! : undefined;
           if (entry === undefined) throw new DomainError("not_found", `route ${route} is not in the routing table`, { field: "route" });
           const next: Record<string, unknown> = { ...entry };
-          for (const key of ["maxTokens", "reasoningTokens"] as const) {
+          for (const key of ["maxTokens", "reasoningTokens", "visibleTextTokens"] as const) {
             const v = command[key];
             if (v === null) delete next[key];
             else if (v !== undefined) next[key] = v;

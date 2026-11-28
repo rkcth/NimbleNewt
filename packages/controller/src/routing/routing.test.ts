@@ -198,6 +198,16 @@ for (const backend of backends) {
     assert.equal((await routing.get())!.exclusions.length, 1);
     assert.equal((await routing.select(request())).chosen, "local/small");
   });
+
+  suite("per-route visible-text cap (card M00): set in table or setRouteBudget, bounded by contextTokens and maxTokens, removable with null", async ({ routing, owner }) => {
+    await install(routing, owner, { ...table, routes: { ...table.routes, "local/small": { contextTokens: 32_000, capabilities: ["tools"], maxTokens: 6000, reasoningTokens: 4000, visibleTextTokens: 300 } } });
+    assert.deepEqual(await routing.budget("local/small"), { maxTokens: 6000, reasoningTokens: 4000, visibleTextTokens: 300 });
+    assert.deepEqual((await routing.setRouteBudget(owner, { commandId: cid("vt1"), route: "local/small", visibleTextTokens: 450 })).budget, { maxTokens: 6000, reasoningTokens: 4000, visibleTextTokens: 450 });
+    await refuses("invalid_command", () => routing.setRouteBudget(owner, { commandId: cid("vt-bad0"), route: "local/small", visibleTextTokens: 0 }), (e) => assert.match(e.message, /visibleTextTokens/));
+    await refuses("invalid_command", () => routing.setRouteBudget(owner, { commandId: cid("vt-over"), route: "local/small", visibleTextTokens: 6001 }), (e) => assert.match(e.message, /at most maxTokens \(6000\)/));
+    await refuses("invalid_command", () => routing.setRouteBudget(owner, { commandId: cid("vt-ctx"), route: "local/small", maxTokens: null, visibleTextTokens: 32_001 }), (e) => assert.match(e.message, /from 1 to 32000/));
+    assert.deepEqual((await routing.setRouteBudget(owner, { commandId: cid("vt-rm"), route: "local/small", visibleTextTokens: null })).budget, { maxTokens: 6000, reasoningTokens: 4000 });
+  });
 }
 
 test("selection is a pure function of the table and the request", () => {
