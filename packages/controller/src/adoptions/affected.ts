@@ -40,8 +40,8 @@ export interface LookBody {
   readonly why: "regression" | "decision";
   /** `looking`: pages are still to be read; `done`: every run record was read, or the page limit was reached (`partial`). */
   readonly state: "looking" | "done";
-  /** `tool-runs`: found from the catalog's run records; `not-recorded`: a practice, whose use by a task is not recorded. */
-  readonly scope: "tool-runs" | "not-recorded";
+  /** `tool-runs`: found from the catalog's run records; `practice-runs`: found from practice usage records; `not-recorded`: a practice with no recorded task uses. */
+  readonly scope: "tool-runs" | "practice-runs" | "not-recorded";
   /** The run record the next page begins after. */
   readonly after?: string;
   readonly pages: number;
@@ -215,7 +215,26 @@ export class AffectedWorkLook {
   async #step(ports: AdoptionLookPorts, id: string, look: LookBody, revision: number): Promise<void> {
     let next: LookBody;
     if (look.target.kind === "practice") {
-      next = { ...look, state: "done", doneAt: this.#runner.now() };
+      const page = await this.#runner.list(`practice-use-${look.projectId}`, { ...(look.after === undefined ? {} : { afterId: look.after }), limit: LOOK_LIMITS.page });
+      const tasks: Record<string, AffectedState> = { ...look.tasks };
+      let runs = look.runs; let untracked = look.untracked; let told = look.told;
+      for (const a of page) {
+        const u = a.body as unknown as { adoptionId?: unknown; projectId?: unknown; taskId?: unknown };
+        if (u.adoptionId !== id || u.projectId !== look.projectId || typeof u.taskId !== "string") continue;
+        runs++;
+        if (tasks[u.taskId] !== undefined) continue;
+        if (Object.keys(tasks).length >= LOOK_LIMITS.tasks) { untracked++; continue; }
+        const state = await this.#stateOf(ports, u.taskId, look.projectId);
+        if (state === "paused" || state === "open") { await tellOnce(ports, u.taskId, `adp-look-${id}-${u.taskId}`, tellText(look, state), id); told++; }
+        tasks[u.taskId] = state;
+      }
+      const scope = runs > 0 || look.scope === "practice-runs" ? ("practice-runs" as const) : ("not-recorded" as const);
+      const pages = scope === "practice-runs" ? look.pages + 1 : look.pages;
+      const more = page.length === LOOK_LIMITS.page;
+      const nextAfter = more ? page[page.length - 1]!.id : undefined;
+      const done = !more || pages >= LOOK_LIMITS.pages;
+      next = { ...look, scope, pages, runs, tasks, untracked, told, ...(nextAfter !== undefined ? { after: nextAfter } : {}), ...(done ? { state: "done" as const, doneAt: this.#runner.now(), ...(more ? { partial: true as const } : {}) } : {}) };
+      if (!more) { const { after: _a, ...rest } = next; void _a; next = rest as LookBody; }
     } else {
       const t = look.target;
       const page = await ports.usage(look.projectId, look.after, LOOK_LIMITS.page);
@@ -317,19 +336,23 @@ const whyText = (look: LookBody): string => (look.why === "regression" ? "monito
 
 /** The step written into an unfinished task's activity (deterministic, so a repeat is the same command). */
 export function tellText(look: LookBody, state: "paused" | "open"): string {
-  const t = look.target as { name: string; version: string };
+  if (look.target.kind === "practice") {
+    return `Adoption ${look.adoptionId} of the practice from experiment ${look.experimentId} in this project was withdrawn (${whyText(look)}), so it is no longer in force. This task applied that practice${state === "paused" ? " and is paused" : ""}; review before continuing (nothing this task did is undone).`;
+  }
+  const t = look.target;
   return `Adoption ${look.adoptionId} of tool ${shortName(t.name, 80)} ${t.version} in this project was withdrawn (${whyText(look)}), so it is no longer in force. This task ran that version${state === "paused" ? " and is paused" : ""}; it keeps it (the version is not set aside or removed, and nothing this task did is undone).`;
 }
 
 /** The owner's notice (at most the notification detail limit of 200 characters): the counts and a few task IDs, paused ones first; the full list is the look's record (`adoption.affected`). */
 export function noticeText(look: LookBody): string {
   const head = `Adoption ${look.adoptionId} withdrawn (${look.why}).`;
-  if (look.target.kind === "practice") return `${head} Which tasks applied a practice is not recorded, so no task was told.`.slice(0, 200);
+  if (look.scope === "not-recorded") return `${head} Which tasks applied a practice is not recorded, so no task was told.`.slice(0, 200);
   const states = Object.entries(look.tasks);
   const count = (s: AffectedState) => states.filter(([, v]) => v === s).length;
   const sample = [...states.filter(([, v]) => v === "paused"), ...states.filter(([, v]) => v === "open")].slice(0, LOOK_LIMITS.sample).map(([k]) => k);
   const more = look.partial === true || look.untracked > 0 ? " (more not read)" : "";
-  const body = ` ${states.length} task(s) ran it${more}: ${count("paused")} paused, ${count("open")} open (told), ${count("finished") + count("missing")} finished.`;
+  const verb = look.scope === "practice-runs" ? "applied it" : "ran it";
+  const body = ` ${states.length} task(s) ${verb}${more}: ${count("paused")} paused, ${count("open")} open (told), ${count("finished") + count("missing")} finished.`;
   const base = `${head}${body}`;
   const ids = sample.length === 0 ? "" : ` E.g. ${sample.join(", ")}`;
   return (base.length + ids.length <= 200 ? `${base}${ids}` : base).slice(0, 200);

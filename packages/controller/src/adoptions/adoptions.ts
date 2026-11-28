@@ -51,6 +51,15 @@ export type AdoptionStatus = (typeof ADOPTION_STATUSES)[number];
 /** Where an adopted tool version stands in the catalog now (`live` is the only one in force); a practice is always `live` while its adoption is active. */
 export type ToolStanding = "live" | "revoked" | "set-aside" | "gone" | "unavailable";
 export type AdoptionTarget = { readonly kind: "practice" } | { readonly kind: "tool"; readonly name: string; readonly version: string };
+/** Recorded use of an active practice adoption by a task (card B05, practice-usage slice). */
+export interface PracticeUseBody {
+  readonly adoptionId: string;
+  readonly experimentId: string;
+  readonly projectId: string;
+  readonly taskId: string;
+  readonly appliedBy: string;
+  readonly at: string;
+}
 export interface Report {
   readonly n: number;
   /** The adoption's revision this report produced: a replayed command finds its own report by it. */
@@ -319,6 +328,58 @@ export class AdoptionService {
 
   /** The dispatcher's tick: carries on looks that were cut short or interrupted (a bounded number per tick). Writes nothing when none is pending. */
   async sweepAffected(): Promise<{ looked: number; failed: number; stopped?: number }> { return this.#looks.sweep(); }
+
+  /**
+   * Records that `taskId` applied an active practice adoption (card B05, practice-usage slice), so a later withdrawal
+   * finds and notifies unfinished tasks that relied on it. Idempotent by commandId; refuses non-active or non-practice
+   * adoptions and tasks outside the adoption's project.
+   */
+  async recordPracticeUse(by: Principal, command: NoActor & { adoptionId: string; taskId: string }): Promise<{ id: string; replayed: boolean }> {
+    onlyKnown(command, ["commandId", "adoptionId", "taskId"]);
+    const id = this.#id(command.adoptionId);
+    const taskId = typeof command.taskId === "string" && /^task-[a-z2-7]{20}$/.test(command.taskId) ? command.taskId : invalid("taskId", "is not a task ID");
+    if (by.kind !== "owner" && by.kind !== "agent") throw new DomainError("forbidden", `${by.id} may not record practice usage`);
+    const scoped = scopedCommandId(by.id, command.commandId);
+    const useId = derivedId("use", scoped);
+    const result = await this.#retrying(() => this.#runner.command("adoption.practice.use", { commandId: scoped, actor: by.id }, async () => ({
+      payload: { adoptionId: id, taskId },
+      build: async () => {
+        const got = await this.#get(id);
+        if (got === undefined || got.body.status !== "active" || got.body.target.kind !== "practice") {
+          throw new DomainError("invalid_command", `adoption ${id} is not an active practice adoption`, { field: "adoptionId" });
+        }
+        const b = got.body;
+        if (!inTaskScope(by, b.projectId)) throw new DomainError("forbidden", `${by.id} may not record practice usage in ${b.projectId}`);
+        const task = (await this.#runner.get("task", taskId))?.body as unknown as { projectId?: string } | undefined;
+        if (task?.projectId !== b.projectId) throw new DomainError("forbidden", `task ${taskId} does not belong to project ${b.projectId}`);
+        const ref: AggregateRef = { kind: `practice-use-${b.projectId}`, id: useId };
+        const body: PracticeUseBody = { adoptionId: id, experimentId: b.experimentId, projectId: b.projectId, taskId, appliedBy: by.id, at: this.#runner.now() };
+        return { ref, creates: true, changes: [{ type: "create", ref, body: body as unknown as JsonObject }], detail: { adoptionId: id, taskId, projectId: b.projectId } };
+      },
+    })));
+    return { id: result.id, replayed: result.replayed };
+  }
+
+  /** Paged read of recorded practice uses in a project (owner or `history.read` in the project). */
+  async practiceUsage(viewer: Principal, query: { projectId: string; adoptionId?: string; after?: string; limit?: number }): Promise<{ items: PracticeUseBody[]; next?: string }> {
+    onlyKnown(query, ["projectId", "adoptionId", "after", "limit"]);
+    const project = checkProjectId(query.projectId);
+    if (viewer.kind !== "owner" && !allows(viewer, "history.read", project)) throw new DomainError("forbidden", `${viewer.id} may not read practice usage in ${project}`);
+    const adoptionId = query.adoptionId === undefined ? undefined : this.#id(query.adoptionId);
+    const limit = query.limit === undefined ? 100 : whole(query.limit, "limit", 1, ADOPTION_LIMITS.page);
+    const items: PracticeUseBody[] = [];
+    for (let after = query.after; ;) {
+      const page = await this.#runner.list(`practice-use-${project}`, { ...(after === undefined ? {} : { afterId: after }), limit: 200 });
+      for (const a of page) {
+        after = a.id;
+        const u = a.body as unknown as PracticeUseBody;
+        if (adoptionId !== undefined && u.adoptionId !== adoptionId) continue;
+        items.push(u);
+        if (items.length >= limit) return { items, next: a.id };
+      }
+      if (page.length < 200) return { items };
+    }
+  }
 
   /** One adoption: the owner, a reader or manager of the project's meetings, or its asker. Anyone else gets `undefined`. */
   async get(viewer: Principal, adoptionId: string): Promise<View<AdoptionBody> | undefined> {
