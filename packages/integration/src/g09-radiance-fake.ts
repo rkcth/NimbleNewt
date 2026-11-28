@@ -52,6 +52,7 @@ export function fakeRadiance(options: FakeOptions): FakeRadiance {
     if (q.includes("release colour")) return { text: find(/the release colour is ([A-Z]+)/g) };
     if (q.includes("vault code")) return { text: find(/vault code for this run is ([a-z]+-\d+)/g) };
     if (q.includes("on call")) return { text: find(/on-call team for this run is (\w+)/g) };
+    if (q.includes("dispatch badge")) return { text: find(/dispatch badge for this run is ([a-z]+-\d+)/g) };
     return { text: "OK" };
   };
 

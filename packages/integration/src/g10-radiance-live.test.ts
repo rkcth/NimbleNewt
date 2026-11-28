@@ -37,11 +37,13 @@ test("retained run: cold, native and retained runs are kept apart; the marker ex
   assert.deepEqual(sleeps.filter((m) => m > 0), [60_000, 300_000], "each gap is waited, and the gap of 0 is not");
   const miss = by("lost-changed-head");
   assert.deepEqual([miss.outcome, miss.cachedTokens, miss.correct], ["miss", 0, true], "the changed head is a miss and still answered from its full context");
-  assert.deepEqual(r.checks, { coldComputedEverything: true, nativeReuseServed: true, retainedReusedAll: true, retentionMissObserved: false, missMarkedLost: true, missStillAnsweredFromFullContext: true, allAnswersCorrect: true });
+  assert.deepEqual(r.checks, { coldComputedEverything: true, nativeReuseServed: true, retainedReusedAll: true, retentionMissObserved: false, missMarkedLost: true, missStillAnsweredFromFullContext: true, changedHeadNoStalePrefixReuse: true, allAnswersCorrect: true });
   const last = r.markers.at(-1) as { activeMarkersAtEnd: { kind: string; tokens: number; hits: number }[] };
   assert.deepEqual(last.activeMarkersAtEnd, [], "a lost marker is no longer listed as active");
-  const changed = r.markers.find((m) => (m as { changedHead?: boolean }).changedHead) as { markerAfter: string };
+  const changed = r.markers.find((m) => (m as { changedHead?: boolean }).changedHead) as { markerAfter: string; earlyFactChanged: boolean; stalePrefixReuse: boolean };
   assert.equal(changed.markerAfter, "lost");
+  assert.equal(changed.earlyFactChanged, true);
+  assert.equal(changed.stalePrefixReuse, false);
   // Each model call is a streamed chat completion with only the production profile's label added; no cache-reset path is ever called.
   const posts = fake.requests.filter((q) => q.method === "POST");
   assert.ok(posts.every((q) => q.path === "/v1/chat/completions" && typeof (q.body as { session_id?: unknown }).session_id === "string"));
@@ -68,6 +70,34 @@ test("retained run: a marker the server cannot serve (nothing reused natively) i
   assert.equal(r.steps.find((s) => s.step === "native-repeat")!.cachedTokens, 0);
   assert.equal(r.checks["nativeReuseServed"], false);
   assert.equal(r.steps.some((s) => s.step.startsWith("retained")), false);
+});
+
+test("retained run: the changed-head probe places its differing fact inside the first 2,048 tokens and catches stale prefix reuse", async () => {
+  const h = makeHead(300);
+  const badgeAt = h.text.indexOf(h.badge);
+  assert.ok(badgeAt > 0 && badgeAt < 2000, `early fact at char ${badgeAt} is well inside the first 2,048 tokens`);
+  const fake = fakeRadiance({ key: SECRET });
+  let originalBadge: string | undefined;
+  const staleFetch: typeof fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+    if (url.endsWith("/v1/chat/completions") && typeof init?.body === "string") {
+      const body = JSON.parse(init.body) as { messages: { role: string; content: string }[] };
+      const sys = body.messages[0]?.content ?? "";
+      const m = /dispatch badge for this run is ([a-z]+-\d+)/.exec(sys);
+      if (m !== null && !sys.startsWith("Changed. ") && originalBadge === undefined) originalBadge = m[1];
+      if (sys.startsWith("Changed. ") && originalBadge !== undefined) {
+        // Simulate a server that reused stale KV state from the first 2,048 tokens and answered with the OLD badge.
+        const poisoned = { ...body, messages: [{ role: "system", content: sys.replace(/dispatch badge for this run is [a-z]+-\d+/, `dispatch badge for this run is ${originalBadge}`) }, body.messages[1]!] };
+        return fake.fetch(input, { ...init, body: JSON.stringify(poisoned) });
+      }
+    }
+    return fake.fetch(input, init);
+  };
+  const r = await retainedRun({ ...envFor(fake), fetch: staleFetch }, { gapsS: [0], lines: 120 });
+  assert.equal(r.checks["changedHeadNoStalePrefixReuse"], false);
+  assert.equal(r.checks["missStillAnsweredFromFullContext"], false);
+  const changed = r.markers.find((m) => (m as { changedHead?: boolean }).changedHead) as { stalePrefixReuse: boolean };
+  assert.equal(changed.stalePrefixReuse, true);
 });
 
 test("refusal run: the production adapter retries a real 400 that names a refused setting with every cache setting removed, with the same messages, and records the fallback", async () => {

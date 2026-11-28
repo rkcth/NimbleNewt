@@ -80,22 +80,33 @@ export class HttpTransport implements Transport {
 // ---- Synthetic heads (the same shape G10's first run used) ----------------------------------------------------------------------------------------------------------------------------------------------
 const TEAMS = ["Kestrel", "Heron", "Otter", "Lynx", "Marten", "Plover", "Wren", "Badger", "Ibis", "Stoat"];
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-export interface Head { readonly text: string; readonly code: string; readonly team: string; readonly nonce: string }
-/** Synthetic ledger rules (about 33 tokens a line) with a code word in the middle and an on-call team in the second half. Nothing private. */
+export interface Head { readonly text: string; readonly code: string; readonly team: string; readonly badge: string; readonly nonce: string }
+const BADGE_WORDS = ["cedar", "birch", "alder", "rowan", "larch"];
+const randomBadge = (not?: string): string => {
+  for (;;) {
+    const b = `${BADGE_WORDS[randomBytes(1)[0]! % BADGE_WORDS.length]}-${100 + (randomBytes(2).readUInt16BE(0) % 900)}`;
+    if (b !== not) return b;
+  }
+};
+/** Synthetic ledger rules (about 33 tokens a line) with an early badge inside the first 2,048 tokens, a code word in the middle and an on-call team in the second half. Nothing private. */
 export function makeHead(lines: number): Head {
   const nonce = randomBytes(6).toString("hex");
   const code = `${["amber", "cobalt", "saffron", "violet", "jade"][randomBytes(1)[0]! % 5]}-${100 + (randomBytes(2).readUInt16BE(0) % 900)}`;
   const team = TEAMS[randomBytes(1)[0]! % TEAMS.length]!;
+  const badge = randomBadge();
+  const earlyLine = Math.min(5, Math.max(1, lines));
   const out = [`Run ${nonce}. You answer questions about the ledger rules below. Answer with the exact value only, no explanation.`];
   for (let i = 1; i <= lines; i++) {
     out.push(`Rule ${i}: entries in ledger section ${i} are reconciled every ${DAYS[i % 5]} by team ${TEAMS[(i * 7) % 10]}, with a tolerance of ${(i * 13) % 97} cents.`);
+    if (i === earlyLine) out.push(`Note: the dispatch badge for this run is ${badge}.`);
     if (i === Math.floor(lines / 2)) out.push(`Note: the vault code for this run is ${code}.`);
     if (i === Math.floor((lines * 3) / 4)) out.push(`Note: the on-call team for this run is ${team}.`);
   }
-  return { text: out.join("\n"), code, team, nonce };
+  return { text: out.join("\n"), code, team, badge, nonce };
 }
 const QA = { role: "user", content: "What is the vault code for this run?" };
 const QB = { role: "user", content: "Which team is on call for this run?" };
+const QC = { role: "user", content: "What is the dispatch badge for this run?" };
 const BASE: WireRequest = { stream: true, stream_options: { include_usage: true }, chat_template_kwargs: { enable_thinking: false }, temperature: 0 };
 
 export interface Step {
@@ -237,17 +248,20 @@ export async function retainedRun(env: LiveEnv, options: { readonly gapsS: reado
         markerLog.push({ switchBack: true, expectedCachedTokens: res.expectedCachedTokens, servedCachedTokens: s.cachedTokens, outcome: s.outcome, answerCorrect: s.correct });
         }
     }
-    // The miss: one word in front of the head. The marker's expectation is not met, the call still answers from its full context, and the marker is lost.
+    // The miss: one word in front of the head AND a different early fact inside the first 2,048 tokens (G10 follow-up: tells a mere reuse-count fault apart from stale prefix state).
     if (markerId !== undefined) {
       const res = await m.markers.resolve(m.owner, { projectId: m.projectId, markerId, route });
       if (res.state === "active") {
-        const changed = { role: "system", content: `Changed. ${h.text}` };
-        const s = await push("lost-changed-head", [changed, QA], h.code, res.expectedCachedTokens, true);
+        const changedBadge = randomBadge(h.badge);
+        const changed = { role: "system", content: `Changed. ${h.text.replace(`dispatch badge for this run is ${h.badge}.`, `dispatch badge for this run is ${changedBadge}.`)}` };
+        const s = await push("lost-changed-head", [changed, QC], changedBadge, res.expectedCachedTokens, true);
         await m.markers.recordOutcome(m.owner, { commandId: "g10-o-miss", projectId: m.projectId, markerId, outcome: s.outcome, reason: "a hit was expected and none was served" });
         const after = await m.markers.resolve(m.owner, { projectId: m.projectId, markerId, route });
-        markerLog.push({ changedHead: true, expectedCachedTokens: res.expectedCachedTokens, servedCachedTokens: s.cachedTokens, outcome: s.outcome, answerCorrect: s.correct, markerAfter: after.state === "unavailable" ? after.reason : "active" });
+        const stalePrefixReuse = s.answer.toLowerCase().includes(h.badge.toLowerCase());
+        markerLog.push({ changedHead: true, earlyFactChanged: true, expectedCachedTokens: res.expectedCachedTokens, servedCachedTokens: s.cachedTokens, outcome: s.outcome, answerCorrect: s.correct, stalePrefixReuse, markerAfter: after.state === "unavailable" ? after.reason : "active" });
         checks["missMarkedLost"] = s.outcome === "miss" && after.state === "unavailable" && after.reason === "lost";
         checks["missStillAnsweredFromFullContext"] = s.correct;
+        checks["changedHeadNoStalePrefixReuse"] = s.correct && !stalePrefixReuse;
       }
     }
     const retained = steps.filter((s) => s.phase === "retained" && s.step.startsWith("retained"));
