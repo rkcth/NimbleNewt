@@ -334,6 +334,12 @@ export function affectedCounts(tasks: Readonly<Record<string, AffectedState>>): 
 const shortName = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n - 1)}…`);
 const whyText = (look: LookBody): string => (look.why === "regression" ? "monitoring showed a regression" : "by a decision");
 
+/** Deterministic summary for a B05 `migration_needed` blocker when a paused/open task's adopted tool version is no longer available (set aside, revoked or dropped). */
+export function migrationBlockerSummary(info: { readonly adoptionId: string; readonly toolName: string; readonly version: string; readonly standing: "revoked" | "set-aside" | "gone" }): string {
+  const why = info.standing === "revoked" ? "was revoked in the catalog" : info.standing === "set-aside" ? "was set aside in the catalog" : "is no longer in the catalog";
+  return `Task depends on adopted tool ${shortName(info.toolName, 80)} ${info.version} (adoption ${info.adoptionId}), which ${why} and cannot resume on that version without migrating to a live version.`.slice(0, 1000);
+}
+
 /** The step written into an unfinished task's activity (deterministic, so a repeat is the same command). */
 export function tellText(look: LookBody, state: "paused" | "open"): string {
   if (look.target.kind === "practice") {

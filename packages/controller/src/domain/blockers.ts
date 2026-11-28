@@ -24,9 +24,10 @@ import { CommandRunner, view, type CommandMeta, type CommandResult, type RunnerO
  * - `report_unsupported`: the agent kept saying its work was done, and a second agent that questioned its report against the task contract and the work kept finding the report not supported, until the task's go-ons were used up
  *   (card W10). Addressed to the director (the CTO role), not asked of the owner: the director reads the report, the questions and the answers, then has the work finished, the task replanned or its criteria clarified.
  * - `context_overflow`: the context kept running out (a first call that does not fit, a summary that could not be made, repeated overflow); a person changes the route, the task or the budget (card C07b).
+ * - `migration_needed`: a paused or open task depends on an adopted tool version that was set aside, revoked or dropped and can no longer resume on that exact version (card B05); a person migrates the task to a live version or cancels it.
  */
-export type BlockerType = "manual_hold" | "delivery_exhausted" | "effect_uncertain" | "wait_overdue" | "scan_failure" | "unexplained_block" | "runtime_hold" | "circular_wait" | "context_overflow" | "grant_needed" | "dispatch_blocked" | "missing_context" | "resume_churn" | "agent_stopped_early" | "done_unverified" | "report_unsupported";
-export const BLOCKER_TYPES: readonly BlockerType[] = ["manual_hold", "delivery_exhausted", "effect_uncertain", "wait_overdue", "scan_failure", "unexplained_block", "runtime_hold", "circular_wait", "context_overflow", "grant_needed", "dispatch_blocked", "missing_context", "resume_churn", "agent_stopped_early", "done_unverified", "report_unsupported"];
+export type BlockerType = "manual_hold" | "delivery_exhausted" | "effect_uncertain" | "wait_overdue" | "scan_failure" | "unexplained_block" | "runtime_hold" | "circular_wait" | "context_overflow" | "grant_needed" | "dispatch_blocked" | "missing_context" | "resume_churn" | "agent_stopped_early" | "done_unverified" | "report_unsupported" | "migration_needed";
+export const BLOCKER_TYPES: readonly BlockerType[] = ["manual_hold", "delivery_exhausted", "effect_uncertain", "wait_overdue", "scan_failure", "unexplained_block", "runtime_hold", "circular_wait", "context_overflow", "grant_needed", "dispatch_blocked", "missing_context", "resume_churn", "agent_stopped_early", "done_unverified", "report_unsupported", "migration_needed"];
 
 /**
  * What kind of obstacle a blocker is (card U05), so a status answer can say what stands in the way and the route out:
