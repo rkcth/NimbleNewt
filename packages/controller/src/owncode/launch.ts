@@ -26,9 +26,20 @@ import { OWNCODE_OFF, type OwnCodeRequestBody, type OwnCodeSettings } from "./ow
  * - **Reopening a rejected proposal.** A rejected proposal may be reopened via `replacesProposalId` only
  *   with a changed explanation (`explanationDigest !== previous.explanationDigest`).
  */
-export const LAUNCH_STATUSES = ["submitted", "reviewed", "approved", "rejected", "withdrawn"] as const;
+export const LAUNCH_STATUSES = ["submitted", "reviewed", "approved", "installed", "rolled_back", "rejected", "withdrawn"] as const;
 export type LaunchStatus = (typeof LAUNCH_STATUSES)[number];
 export const LAUNCH_LIMITS = { field: 2000, note: 600, listed: 500, page: 100, history: 10, retries: 8, maxSupervisionDepth: 32 } as const;
+
+export interface LaunchInstallation {
+  readonly installedBy: string;
+  readonly installedAt: string;
+  readonly installedRevisionRef: string;
+  readonly previousRevisionRef: string;
+  readonly note?: string;
+  readonly rolledBackBy?: string;
+  readonly rolledBackAt?: string;
+  readonly rollbackNote?: string;
+}
 
 export interface LaunchExplanation {
   readonly problem: string;
@@ -62,6 +73,7 @@ export interface LaunchProposalBody {
   readonly approvedAt?: string;
   readonly approvedRevisionRef?: string;
   readonly decisionNote?: string;
+  readonly installation?: LaunchInstallation;
   readonly history: readonly { readonly at: string; readonly by: string; readonly to: LaunchStatus; readonly note?: string }[];
 }
 
@@ -286,6 +298,116 @@ export class OwnCodeLaunchService {
     return { valid: true, proposalId, revisionRef: b.approvedRevisionRef, approvedBy: b.approvedBy };
   }
 
+  /**
+   * Records an owner-authorized installation of an approved launch proposal (card B06 + K02 + X02).
+   * Agents hold no authority over installation or launch; the previous revision is recorded so the
+   * installation step is reversible.
+   */
+  async recordInstall(
+    by: Principal,
+    command: NoActor & { proposalId: string; expectedRevision: number; currentRevisionRef: string; previousRevisionRef: string; note?: string },
+  ): Promise<{ revision: number; previousRevisionRef: string }> {
+    onlyKnown(command, ["commandId", "proposalId", "expectedRevision", "currentRevisionRef", "previousRevisionRef", "note"]);
+    if (by.kind !== "owner") throw new DomainError("forbidden", "only the owner may install a launch proposal; agents hold no authority over installation or launch");
+    const id = this.#id(command.proposalId);
+    const expected = checkRevision(command.expectedRevision);
+    const currentRevisionRef = typeof command.currentRevisionRef === "string" && REVISION_REF.test(command.currentRevisionRef)
+      ? command.currentRevisionRef
+      : invalid("currentRevisionRef", "must be a 40-character lower-case hex commit revision");
+    const previousRevisionRef = typeof command.previousRevisionRef === "string" && REVISION_REF.test(command.previousRevisionRef)
+      ? command.previousRevisionRef
+      : invalid("previousRevisionRef", "must be a 40-character lower-case hex commit revision");
+    if (previousRevisionRef === currentRevisionRef) {
+      throw new DomainError("invalid_command", "previousRevisionRef must differ from currentRevisionRef so the installation is reversible", { field: "previousRevisionRef" });
+    }
+    const note = command.note === undefined ? undefined : plain(command.note, "note", LAUNCH_LIMITS.note);
+    const result = await this.#retrying(() => this.#runner.command("owncode.launch.install", { commandId: scopedCommandId(by.id, command.commandId), actor: by.id }, async () => ({
+      payload: clean({ proposalId: id, expectedRevision: expected, currentRevisionRef, previousRevisionRef, note }),
+      build: async () => {
+        const verified = await this.verifyApproval(id, currentRevisionRef);
+        if (!verified.valid) throw new DomainError("invalid_command", verified.reason, { field: "proposalId" });
+        const got = await this.#get(id);
+        if (got === undefined) throw new DomainError("not_found", `launch proposal ${id} was not found`);
+        if (got.found.revision !== expected) throw new DomainError("stale_revision", `launch proposal ${id} is at revision ${got.found.revision}, not ${expected}`, { currentRevision: got.found.revision });
+        const b = got.body;
+        const now = this.#runner.now();
+        const installation: LaunchInstallation = {
+          installedBy: by.id,
+          installedAt: now,
+          installedRevisionRef: currentRevisionRef,
+          previousRevisionRef,
+          ...(note === undefined ? {} : { note }),
+        };
+        const updated: LaunchProposalBody = {
+          ...b,
+          status: "installed",
+          installation,
+          history: this.#history(b, now, by.id, "installed", note),
+        };
+        return {
+          ref: { kind: LAUNCH_KIND, id },
+          creates: false,
+          changes: [{ type: "update", ref: { kind: LAUNCH_KIND, id }, expectedRevision: got.found.revision, body: clean(updated) }],
+          detail: { revisionRef: currentRevisionRef, previousRevisionRef },
+        };
+      },
+    })));
+    return { revision: result.revision, previousRevisionRef };
+  }
+
+  /**
+   * Records an owner-authorized rollback of an installed launch proposal back to its recorded
+   * previous revision (card B06 + K02).
+   */
+  async recordRollback(
+    by: Principal,
+    command: NoActor & { proposalId: string; expectedRevision: number; expectedPreviousRevisionRef: string; note?: string },
+  ): Promise<{ revision: number; restoredRevisionRef: string }> {
+    onlyKnown(command, ["commandId", "proposalId", "expectedRevision", "expectedPreviousRevisionRef", "note"]);
+    if (by.kind !== "owner") throw new DomainError("forbidden", "only the owner may roll back an installed launch proposal");
+    const id = this.#id(command.proposalId);
+    const expected = checkRevision(command.expectedRevision);
+    const expectedPrev = typeof command.expectedPreviousRevisionRef === "string" && REVISION_REF.test(command.expectedPreviousRevisionRef)
+      ? command.expectedPreviousRevisionRef
+      : invalid("expectedPreviousRevisionRef", "must be a 40-character lower-case hex commit revision");
+    const note = command.note === undefined ? undefined : plain(command.note, "note", LAUNCH_LIMITS.note);
+    const result = await this.#retrying(() => this.#runner.command("owncode.launch.rollback", { commandId: scopedCommandId(by.id, command.commandId), actor: by.id }, async () => ({
+      payload: clean({ proposalId: id, expectedRevision: expected, expectedPreviousRevisionRef: expectedPrev, note }),
+      build: async () => {
+        const got = await this.#get(id);
+        if (got === undefined) throw new DomainError("not_found", `launch proposal ${id} was not found`);
+        if (got.found.revision !== expected) throw new DomainError("stale_revision", `launch proposal ${id} is at revision ${got.found.revision}, not ${expected}`, { currentRevision: got.found.revision });
+        const b = got.body;
+        if (b.status !== "installed" || b.installation === undefined) {
+          throw new DomainError("invalid_command", `launch proposal ${id} is ${b.status}, not installed`, { field: "proposalId" });
+        }
+        if (b.installation.previousRevisionRef !== expectedPrev) {
+          throw new DomainError("stale_revision", `recorded previous revision is ${b.installation.previousRevisionRef}, not ${expectedPrev}`);
+        }
+        const now = this.#runner.now();
+        const installation: LaunchInstallation = {
+          ...b.installation,
+          rolledBackBy: by.id,
+          rolledBackAt: now,
+          ...(note === undefined ? {} : { rollbackNote: note }),
+        };
+        const updated: LaunchProposalBody = {
+          ...b,
+          status: "rolled_back",
+          installation,
+          history: this.#history(b, now, by.id, "rolled_back", note),
+        };
+        return {
+          ref: { kind: LAUNCH_KIND, id },
+          creates: false,
+          changes: [{ type: "update", ref: { kind: LAUNCH_KIND, id }, expectedRevision: got.found.revision, body: clean(updated) }],
+          detail: { restoredRevisionRef: expectedPrev, fromRevisionRef: b.installation.installedRevisionRef },
+        };
+      },
+    })));
+    return { revision: result.revision, restoredRevisionRef: expectedPrev };
+  }
+
   /** Reads one launch proposal (owner, proposer, reviewer, or requester of the underlying own-code request). */
   async get(viewer: Principal, proposalId: string): Promise<View<LaunchProposalBody> | undefined> {
     if (typeof proposalId !== "string" || !LAUNCH_ID.test(proposalId)) return undefined;
@@ -376,7 +498,7 @@ export class OwnCodeLaunchService {
       if (ended.size >= need) break;
       const found = LAUNCH_ID.test(x) ? await this.#runner.get(LAUNCH_KIND, x) : undefined;
       const status = (found?.body as { status?: unknown } | undefined)?.status;
-      if (found === undefined || status === "rejected" || status === "withdrawn") ended.add(x);
+      if (found === undefined || status === "rejected" || status === "withdrawn" || status === "installed" || status === "rolled_back") ended.add(x);
     }
     return keptWindow(ids, (x) => !ended.has(x), LAUNCH_LIMITS.listed, add);
   }

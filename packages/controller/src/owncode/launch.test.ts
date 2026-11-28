@@ -176,12 +176,36 @@ test("startController wires ownCodeLaunch and K06 retention counts and exports o
     await s.ownCodeLaunch.review(peer, { commandId: cid("slr"), proposalId: propId, expectedRevision: 1, verdict: "approved", note: "verified" });
     await s.ownCodeLaunch.approve(owner, { commandId: cid("sla"), proposalId: propId, expectedRevision: 2, expectedRevisionRef: REV1 });
     assert.equal((await s.ownCodeLaunch.verifyApproval(propId, REV1)).valid, true);
+    // Owner-only installation recording and reversible rollback (card B06 + K02 + X02):
+    const PREV = "0".repeat(40);
+    await refuses("forbidden", () => s.ownCodeLaunch.recordInstall(dev, { commandId: cid("sli-ag"), proposalId: propId, expectedRevision: 3, currentRevisionRef: REV1, previousRevisionRef: PREV }), /only the owner/);
+    await refuses("invalid_command", () => s.ownCodeLaunch.recordInstall(owner, { commandId: cid("sli-drift"), proposalId: propId, expectedRevision: 3, currentRevisionRef: REV2, previousRevisionRef: PREV }), /code changed/);
+    await refuses("invalid_command", () => s.ownCodeLaunch.recordInstall(owner, { commandId: cid("sli-same"), proposalId: propId, expectedRevision: 3, currentRevisionRef: REV1, previousRevisionRef: REV1 }), /must differ/);
+    const inst = await s.ownCodeLaunch.recordInstall(owner, { commandId: cid("sli-ok"), proposalId: propId, expectedRevision: 3, currentRevisionRef: REV1, previousRevisionRef: PREV, note: "Switched release" });
+    assert.equal(inst.previousRevisionRef, PREV);
+    const afterInstall = await s.ownCodeLaunch.get(owner, propId);
+    assert.equal(afterInstall?.status, "installed");
+    assert.equal(afterInstall?.installation?.previousRevisionRef, PREV);
+    await refuses("forbidden", () => s.ownCodeLaunch.recordRollback(dev, { commandId: cid("slrb-ag"), proposalId: propId, expectedRevision: 4, expectedPreviousRevisionRef: PREV }), /only the owner/);
+    await refuses("stale_revision", () => s.ownCodeLaunch.recordRollback(owner, { commandId: cid("slrb-bad"), proposalId: propId, expectedRevision: 4, expectedPreviousRevisionRef: REV2 }), /recorded previous revision/);
+    const rb = await s.ownCodeLaunch.recordRollback(owner, { commandId: cid("slrb-ok"), proposalId: propId, expectedRevision: 4, expectedPreviousRevisionRef: PREV, note: "Reverted to prior release" });
+    assert.equal(rb.restoredRevisionRef, PREV);
+    const afterRb = await s.ownCodeLaunch.get(owner, propId);
+    assert.equal(afterRb?.status, "rolled_back");
+    assert.equal(afterRb?.installation?.rolledBackBy, owner.id);
     const st = await s.retention.status(owner);
     const growth = st.growth as Record<string, number>;
     assert.equal(growth["owncode-launch"], 1);
     assert.equal(growth["owncode-launch-index"], 1);
     const exp = await s.retention.export(owner, { projectId: devProj, limit: 200 });
     assert.ok(exp.items.some((r) => r.kind === "owncode-launch" && r.id === propId), "project export includes owncode-launch");
+    // B06 acceptance: creating an agent's own skill/tool works even when own-code work is switched OFF.
+    assert.ok((await call(boot.token, "owncode.disable", { expectedRevision: 1 }, cid("sdis"))).ok);
+    const authorId = (await s.principals.enroll(owner, { commandId: cid("sauth"), kind: "agent", name: "skill-author", grants: [{ action: "desk.write", project: devProj }, { action: "desk.read", project: devProj }, { action: "catalog.register", project: "*" }] })).id;
+    const author = await s.principals.authenticate((await s.principals.issueCredential(owner, authorId)).token);
+    const deskRec = await s.desks.write(author, { commandId: cid("sdsk"), projectId: devProj, kind: "note", title: "helper skill", body: "Parse log lines cleanly.", visibility: "private", status: "accepted" } as never);
+    const skill = await s.catalog.register(author, { commandId: cid("sskl"), name: "log-helper", kind: "skill", version: "1.0.0", manifest: { purpose: "Parse logs", input: { type: "object" }, output: { type: "object" }, os: ["linux", "darwin"], arch: ["x64", "arm64"], dependencies: [], requestedAccess: [], limits: { cpus: 1, memoryMb: 256, seconds: 60 }, cancellation: "cooperative", recovery: "restart" }, instructionsRecordId: deskRec.id });
+    assert.ok(skill.name.endsWith(".log-helper"), "agent can still register its own skill with B06 off");
   } finally {
     await c.close();
     rmSync(dir, { recursive: true, force: true });
