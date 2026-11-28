@@ -452,12 +452,6 @@ export async function judgeSeparate(places: readonly OwnPlace[] | "too-many", gu
         canon = await fs.realpath(look.path);
         chain = await chainOf(fs, P, canon);
         if (mounts !== undefined) { at = locate(mounts, canon); holds = mountsBelow(mounts, canon); }
-        if (i === 0 && p.kind === "repository") {
-          const git = await gitPlaces(fs, P, canon, true);
-          // A place with no `.git` of its own inside a checkout: git there works on that checkout's whole work tree too (first review of the fourth slice).
-          if (git.top !== undefined) looks.push({ what: `the work tree git uses for the development project's ${name} (${shown(git.top)})`, path: git.top });
-          for (const extra of git.folders) looks.push({ what: `the git folder of the development project's ${name} (${shown(extra)})`, path: extra });
-        }
       } catch (error) {
         const code = (error as NodeJS.ErrnoException)?.code;
         return no(`${look.what} cannot be checked: ${error instanceof CannotTell ? error.message : `it could not be read on the controller's machine${typeof code === "string" ? ` (${code})` : ""}`}`);
@@ -482,6 +476,17 @@ export async function judgeSeparate(places: readonly OwnPlace[] | "too-many", gu
         for (const m of holds) {
           const both = g.holds.find((n) => related(m.at, n.at));
           if (both !== undefined) return no(`${look.what} holds a mount (${shown(m.point)}) that shows what ${g.what} (${shown(g.path)}) holds at ${shown(both.point)}; bind a separate checkout`);
+        }
+      }
+      if (i === 0 && p.kind === "repository") {
+        try {
+          const git = await gitPlaces(fs, P, canon, true);
+          // A place with no `.git` of its own inside a checkout: git there works on that checkout's whole work tree too (first review of the fourth slice).
+          if (git.top !== undefined) looks.push({ what: `the work tree git uses for the development project's ${name} (${shown(git.top)})`, path: git.top });
+          for (const extra of git.folders) looks.push({ what: `the git folder of the development project's ${name} (${shown(extra)})`, path: extra });
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException)?.code;
+          return no(`${look.what} cannot be checked: ${error instanceof CannotTell ? error.message : `it could not be read on the controller's machine${typeof code === "string" ? ` (${code})` : ""}`}`);
         }
       }
     }

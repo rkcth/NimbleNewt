@@ -726,4 +726,9 @@ test("git-config folders (core.worktree, core.hooksPath) and objects/info/altern
   // Tilde-relative core.hooksPath fails closed.
   const withTilde = mkRepo("with-tilde", `[core]\n\thooksPath = ~/hooks\n`);
   await refusedWith([repo(withTilde)], guarded, /home-relative path/);
+
+  // A subfolder directly inside the guarded installation reports "is inside" even if the installation's own .git/config has [include].
+  const instWithInclude = mkRepo("inst-with-include", `[include]\n\tpath = /tmp/ci-extra.gitconfig\n`);
+  const sub = dir("gitcfg", "inst-with-include", "packages", "controller");
+  await refusedWith([repo(sub)], [{ what: "the running installation's program files", path: instWithInclude, git: true }], /is inside the running installation's program files/);
 });
