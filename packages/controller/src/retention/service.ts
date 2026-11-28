@@ -1419,6 +1419,97 @@ export class RetentionService {
     return { taskId: command.taskId, restored, conflicts, conflictDetails };
   }
 
+  // ---- archived adoption & experiment compaction (card K06) ------------------------------------------------------------------
+
+  /**
+   * Owner-only compaction of ended `adoption` (`declined`/`withdrawn`) and `experiment`
+   * (`concluded`/`withdrawn`) records that have aged out of their project's active index window
+   * and are older than `olderThanDays`. Active records, indexed records, young records, and any
+   * experiment still cited by a non-ended or indexed adoption are always kept.
+   */
+  async compactArchivedImprovement(
+    owner: Principal,
+    options: { commandId: string; olderThanDays: number; dryRun?: boolean; limit?: number; projectId?: string },
+  ): Promise<{ dryRun: boolean; candidates: { kind: "adoption" | "experiment"; id: string; projectId?: string; status: string }[]; compacted: number; skipped: number; partial?: true }> {
+    if (!isOwner(owner)) throw new DomainError("forbidden", `${owner.id} may not compact archived improvement records`);
+    if (!Number.isSafeInteger(options.olderThanDays) || options.olderThanDays < 1 || options.olderThanDays > 3650) {
+      invalid("olderThanDays", "must be a whole number from 1 to 3650");
+    }
+    const limit = options.limit ?? 100;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) invalid("limit", "must be a whole number from 1 to 500");
+    if (options.projectId !== undefined && (typeof options.projectId !== "string" || !PROJECT_ID.test(options.projectId))) {
+      invalid("projectId", "is not a project ID");
+    }
+    const now = Date.parse(this.#runner.now());
+    const cutoff = now - options.olderThanDays * DAY;
+    const dryRun = options.dryRun === true;
+    const indexed = new Set<string>();
+    let partial = false;
+    for (const idxKind of ["adoption-index", "experiment-index"] as const) {
+      const ok = await scan(this.#runner, idxKind, (a) => {
+        const ids = (a.body as { ids?: unknown }).ids;
+        if (Array.isArray(ids)) for (const id of ids) if (typeof id === "string") indexed.add(id);
+      });
+      if (!ok) partial = true;
+    }
+    const citedExperiments = new Set<string>();
+    const adoptionCandidates: { kind: "adoption"; id: string; revision: number; projectId?: string; status: string }[] = [];
+    const adoptionsOk = await scan(this.#runner, "adoption", (a) => {
+      const b = a.body as { status?: unknown; projectId?: unknown; experimentId?: unknown };
+      const status = typeof b.status === "string" ? b.status : "";
+      const ended = status === "declined" || status === "withdrawn";
+      if ((!ended || indexed.has(a.id)) && typeof b.experimentId === "string") citedExperiments.add(b.experimentId);
+      if (!ended || indexed.has(a.id)) return;
+      if (options.projectId !== undefined && b.projectId !== options.projectId) return;
+      if (Date.parse(a.updatedAt) >= cutoff) return;
+      adoptionCandidates.push({ kind: "adoption", id: a.id, revision: a.revision, ...(typeof b.projectId === "string" ? { projectId: b.projectId } : {}), status });
+    });
+    if (!adoptionsOk) partial = true;
+    const experimentCandidates: { kind: "experiment"; id: string; revision: number; projectId?: string; status: string }[] = [];
+    const experimentsOk = await scan(this.#runner, "experiment", (a) => {
+      const b = a.body as { status?: unknown; projectId?: unknown };
+      const status = typeof b.status === "string" ? b.status : "";
+      const ended = status === "concluded" || status === "withdrawn";
+      if (!ended || indexed.has(a.id) || citedExperiments.has(a.id)) return;
+      if (options.projectId !== undefined && b.projectId !== options.projectId) return;
+      if (Date.parse(a.updatedAt) >= cutoff) return;
+      experimentCandidates.push({ kind: "experiment", id: a.id, revision: a.revision, ...(typeof b.projectId === "string" ? { projectId: b.projectId } : {}), status });
+    });
+    if (!experimentsOk) partial = true;
+
+    const all = [...adoptionCandidates, ...experimentCandidates].slice(0, limit);
+    const summary = all.map(({ kind, id, projectId, status }) => ({ kind, id, ...(projectId === undefined ? {} : { projectId }), status }));
+    if (dryRun) return { dryRun: true, candidates: summary, compacted: 0, skipped: 0, ...(partial ? { partial: true } : {}) };
+
+    const base = scopedCommandId(owner.id, options.commandId);
+    let compacted = 0;
+    let skipped = 0;
+    for (const c of all) {
+      const res = await this.#runner.command("retention.compact.improvement", { commandId: cmdId("rtc", c.kind, base, c.id), actor: owner.id }, async () => ({
+        payload: { kind: c.kind, id: c.id, olderThanDays: options.olderThanDays },
+        build: async (): Promise<Built> => {
+          const fresh = await this.#runner.get(c.kind, c.id);
+          if (fresh === undefined || fresh.revision !== c.revision) throw new DomainError("stale_revision", "changed before compaction");
+          const status = (fresh.body as { status?: unknown }).status;
+          const stillEnded = c.kind === "adoption" ? (status === "declined" || status === "withdrawn") : (status === "concluded" || status === "withdrawn");
+          if (!stillEnded) throw new DomainError("stale_revision", "no longer ended");
+          const ref = { kind: c.kind, id: c.id };
+          return {
+            ref,
+            creates: false,
+            changes: [{ type: "delete", ref, expectedRevision: fresh.revision }],
+            detail: { kind: c.kind, id: c.id, status: String(status) },
+          };
+        },
+      })).catch((error: unknown) => {
+        if (error instanceof DomainError && (error.code === "stale_revision" || error.code === "not_found")) return undefined;
+        throw error;
+      });
+      if (res !== undefined) compacted += 1; else skipped += 1;
+    }
+    return { dryRun: false, candidates: summary, compacted, skipped, ...(partial ? { partial: true } : {}) };
+  }
+
   // ---- export ---------------------------------------------------------------------------------------------------------------
 
   /**
