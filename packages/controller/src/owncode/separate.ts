@@ -63,7 +63,7 @@ export interface SeparationFs {
   mounts?(): Promise<readonly MountEntry[] | undefined>;
   readText?(path: string, maxBytes: number): Promise<string>;
 }
-export const SEPARATE_LIMITS = { places: 50, guarded: 32, depth: 128, mounts: 50_000, mountTableBytes: 16 * 1024 * 1024, gitFileBytes: 4096, mountPairs: 1_000_000 } as const;
+export const SEPARATE_LIMITS = { places: 50, guarded: 32, depth: 128, mounts: 50_000, mountTableBytes: 16 * 1024 * 1024, gitFileBytes: 4096, gitConfigBytes: 128 * 1024, gitConfigFolders: 16, mountPairs: 1_000_000 } as const;
 export type Separation = { readonly separate: true } | { readonly separate: false; readonly detail: string };
 
 const unescapeMount = (s: string): string => s.replace(/\\([0-7]{3})/g, (_, o: string) => String.fromCharCode(parseInt(o, 8)));
@@ -219,19 +219,117 @@ const fsUnder = (a: FsLocation | undefined, b: FsLocation | undefined): boolean 
 const related = (a: FsLocation, b: FsLocation): boolean => fsUnder(a, b) || fsUnder(b, a);
 
 /**
- * The extra places of a repository at `canon`: where git writes for it when that is not the folder itself. A `.git` link is followed; a `.git` file (a `git worktree`, a submodule) names its git folder,
- * and that folder's `commondir` names the common one (refs, objects, hooks and configuration shared with the main checkout). Like git, the `.git` is the nearest one at `canon` or above it (first review of
- * the fourth slice: a folder inside a checkout that has no `.git` of its own is worked on through the checkout's); `top` is the folder that holds it (git's work tree), when that is above `canon`. No `.git`
- * up to the root: none. Anything else it cannot read: cannot tell.
+ * Strips inline comments (`#` or `;` outside double quotes) and unquotes a git config value.
+ * Returns `undefined` for an empty value.
  */
-async function gitPlaces(fs: SeparationFs, P: PathOps, canon: string): Promise<{ readonly top?: string; readonly folders: string[] }> {
+function parseGitConfigValue(raw: string): string | undefined {
+  let out = "";
+  let inQuote = false;
+  let escape = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]!;
+    if (escape) {
+      out += ch === "n" ? "\n" : ch === "t" ? "\t" : ch === "b" ? "\b" : ch;
+      escape = false;
+      continue;
+    }
+    if (ch === "\\") { escape = true; continue; }
+    if (ch === "\"") { inQuote = !inQuote; continue; }
+    if (!inQuote && (ch === "#" || ch === ";")) break;
+    out += ch;
+  }
+  const trimmed = out.trim();
+  return trimmed === "" ? undefined : trimmed;
+}
+
+/**
+ * Extracts local folder paths from a git `config` file that cause git to read or write outside
+ * the checkout: `[core] worktree` (resolved relative to `gitDir`) and `[core] hooksPath` (resolved
+ * relative to the work tree `canon`). Rejects `[include]` / `[includeIf]` (when `rejectIncludes`
+ * is set) and `~`-relative paths because their targets cannot be verified from the repo alone.
+ */
+function parseGitConfigFolders(text: string, under: (base: string, named: string) => string, canon: string, gitDir: string, rejectIncludes: boolean): string[] {
+  const out: string[] = [];
+  let section = "";
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line === "" || line.startsWith("#") || line.startsWith(";")) continue;
+    const sec = /^\[([^\s\]]+)(?:[ \t]+"[^"]*")?\]/.exec(line);
+    if (sec !== null) {
+      section = sec[1]!.toLowerCase();
+      if (rejectIncludes && (section === "include" || section === "includeif")) {
+        throw new CannotTell("its git config includes another config file that cannot be checked");
+      }
+      continue;
+    }
+    if (section !== "core") continue;
+    const eq = line.indexOf("=");
+    if (eq === -1) continue;
+    const key = line.slice(0, eq).trim().toLowerCase();
+    if (key !== "worktree" && key !== "hookspath") continue;
+    const val = parseGitConfigValue(line.slice(eq + 1));
+    if (val === undefined) continue;
+    if (val.startsWith("~")) throw new CannotTell(`its git config core.${key} uses a home-relative path that cannot be checked`);
+    out.push(under(key === "worktree" ? gitDir : canon, val));
+    if (out.length > SEPARATE_LIMITS.gitConfigFolders) throw new CannotTell(`its git config names more than ${SEPARATE_LIMITS.gitConfigFolders} folders`);
+  }
+  return out;
+}
+
+/**
+ * Extra folders named by a git folder's `config` (`core.worktree`, `core.hooksPath`) and
+ * `objects/info/alternates`. Missing files are ignored; unreadable or oversized files fail closed.
+ */
+async function gitConfigPlaces(fs: SeparationFs, P: PathOps, under: (base: string, named: string) => string, canon: string, gitDir: string, common: string, rejectIncludes: boolean): Promise<string[]> {
+  const out: string[] = [];
+  try {
+    const cfg = await fs.readText!(`${common}${P.sep}config`, SEPARATE_LIMITS.gitConfigBytes + 1);
+    if (Buffer.byteLength(cfg, "utf8") > SEPARATE_LIMITS.gitConfigBytes) {
+      throw new CannotTell(`its git config is longer than ${SEPARATE_LIMITS.gitConfigBytes} bytes`);
+    }
+    out.push(...parseGitConfigFolders(cfg, under, canon, gitDir, rejectIncludes));
+  } catch (error) {
+    if (error instanceof CannotTell) throw error;
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") throw new CannotTell(`its git config could not be read${typeof code === "string" ? ` (${code})` : ""}`);
+  }
+  const altPath = `${common}${P.sep}objects${P.sep}info${P.sep}alternates`;
+  try {
+    const alt = await fs.readText!(altPath, SEPARATE_LIMITS.gitFileBytes + 1);
+    if (Buffer.byteLength(alt, "utf8") > SEPARATE_LIMITS.gitFileBytes) {
+      throw new CannotTell(`its git alternates file is longer than ${SEPARATE_LIMITS.gitFileBytes} bytes`);
+    }
+    const objectsDir = `${common}${P.sep}objects`;
+    for (const rawLine of alt.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (trimmed === "" || trimmed.startsWith("#")) continue;
+      const val = trimmed.startsWith("\"") && trimmed.endsWith("\"") && trimmed.length >= 2 ? parseGitConfigValue(trimmed) : trimmed;
+      if (val === undefined) continue;
+      out.push(under(objectsDir, val));
+      if (out.length > SEPARATE_LIMITS.gitConfigFolders) throw new CannotTell(`its git config and alternates name more than ${SEPARATE_LIMITS.gitConfigFolders} folders`);
+    }
+  } catch (error) {
+    if (error instanceof CannotTell) throw error;
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") throw new CannotTell(`its git alternates could not be read${typeof code === "string" ? ` (${code})` : ""}`);
+  }
+  return out;
+}
+
+/**
+ * The extra places of a repository at `canon`: where git writes for it when that is not the folder itself. A `.git` link is followed; a `.git` file (a `git worktree`, a submodule) names its git folder,
+ * and that folder's `commondir` names the common one (refs, objects, hooks and configuration shared with the main checkout), plus any folders named by `config` (`core.worktree`, `core.hooksPath`) or
+ * `objects/info/alternates`. Like git, the `.git` is the nearest one at `canon` or above it (first review of the fourth slice: a folder inside a checkout that has no `.git` of its own is worked on
+ * through the checkout's); `top` is the folder that holds it (git's work tree), when that is above `canon`. No `.git` up to the root: none. Anything else it cannot read: cannot tell.
+ */
+async function gitPlaces(fs: SeparationFs, P: PathOps, canon: string, rejectIncludes: boolean): Promise<{ readonly top?: string; readonly folders: string[] }> {
   if (fs.readText === undefined) return { folders: [] };
   // Second review of the fourth slice: git passes over a `.git` folder that is not a git folder (no HEAD, objects or refs) and goes on up. Such a `.git` is kept as a place too, and the walk goes on, so
   // only adding is possible: a folder that git would take as its work tree further up is never missed.
   const passed: string[] = [];
   for (let at = canon, n = 0; ; at = P.dirname(at), n++) {
     if (n >= SEPARATE_LIMITS.depth) throw new CannotTell(`it is more than ${SEPARATE_LIMITS.depth} folders deep`);
-    const found = await gitPlacesAt(fs, P, at);
+    const found = await gitPlacesAt(fs, P, at, rejectIncludes);
     if (found !== undefined && found.final) return { ...(at === canon ? {} : { top: at }), folders: [...passed, ...found.folders] };
     if (found !== undefined) passed.push(...found.folders);
     if (P.dirname(at) === at) return { folders: passed };
@@ -252,7 +350,7 @@ async function isGitFolder(fs: SeparationFs, P: PathOps, gitDir: string, common:
   return (await folder(`${common}${P.sep}objects`)) && (await folder(`${common}${P.sep}refs`));
 }
 /** The git folders of the `.git` at `canon`, or `undefined` when there is no `.git` there; `final` when git stops there (a `.git` file, which git follows or fails on, or a `.git` folder git takes as one). */
-async function gitPlacesAt(fs: SeparationFs, P: PathOps, canon: string): Promise<{ readonly folders: string[]; readonly final: boolean } | undefined> {
+async function gitPlacesAt(fs: SeparationFs, P: PathOps, canon: string, rejectIncludes: boolean): Promise<{ readonly folders: string[]; readonly final: boolean } | undefined> {
   const read = async (path: string, what: string): Promise<string> => {
     // One byte past the limit is asked for, so a longer file is known to be longer (and is not judged by its start).
     const text = await fs.readText!(path, SEPARATE_LIMITS.gitFileBytes + 1);
@@ -287,7 +385,10 @@ async function gitPlacesAt(fs: SeparationFs, P: PathOps, canon: string): Promise
     const code = (error as NodeJS.ErrnoException)?.code;
     if (code !== "ENOENT") throw new CannotTell(`its git folder's commondir could not be read${typeof code === "string" ? ` (${code})` : ""}`);
   }
-  return { folders: out, final: isFile || (await isGitFolder(fs, P, gitDir, out[out.length - 1]!)) };
+  const commonDir = out[out.length - 1]!;
+  const configExtras = await gitConfigPlaces(fs, P, under, canon, gitDir, commonDir, rejectIncludes);
+  out.push(...configExtras);
+  return { folders: out, final: isFile || (await isGitFolder(fs, P, gitDir, commonDir)) };
 }
 
 /**
@@ -321,7 +422,7 @@ export async function judgeSeparate(places: readonly OwnPlace[] | "too-many", gu
       // A git folder the installation's `.git` names must be there (a place's must be too), and its path is taken as written (`..` after a link leads where the link leads), so `realpath` alone places it.
       const got = g.derived ? await (async () => { const real = await fs.realpath(g.path); return { canon: real, exists: true, chain: await chainOf(fs, P, real) }; })() : await guardOf(fs, P, g.path);
       if (g.git && got.exists) {
-        for (const extra of (await gitPlaces(fs, P, got.canon)).folders) todo.push({ what: `the git folder of ${g.what}`, path: extra, git: false, derived: true });
+        for (const extra of (await gitPlaces(fs, P, got.canon, false)).folders) todo.push({ what: `the git folder of ${g.what}`, path: extra, git: false, derived: true });
         if (todo.length > SEPARATE_LIMITS.guarded) return no("this controller has more guarded folders than it checks, so it cannot tell whether the development project's checkout is apart from them");
       }
       const at = mounts === undefined ? undefined : locate(mounts, got.canon);
@@ -352,7 +453,7 @@ export async function judgeSeparate(places: readonly OwnPlace[] | "too-many", gu
         chain = await chainOf(fs, P, canon);
         if (mounts !== undefined) { at = locate(mounts, canon); holds = mountsBelow(mounts, canon); }
         if (i === 0 && p.kind === "repository") {
-          const git = await gitPlaces(fs, P, canon);
+          const git = await gitPlaces(fs, P, canon, true);
           // A place with no `.git` of its own inside a checkout: git there works on that checkout's whole work tree too (first review of the fourth slice).
           if (git.top !== undefined) looks.push({ what: `the work tree git uses for the development project's ${name} (${shown(git.top)})`, path: git.top });
           for (const extra of git.folders) looks.push({ what: `the git folder of the development project's ${name} (${shown(extra)})`, path: extra });

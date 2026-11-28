@@ -686,3 +686,44 @@ test("the judge's path rules follow the platform it judges for, so a Linux judge
   // The same spelling judged for Windows is inside.
   await refusedWith([repo("C:\\srv\\nn\\pkg")], winProgram("C:/srv/nn"), /inside/, { fs: winFs(winIds), platform: "win32" });
 });
+
+test("git-config folders (core.worktree, core.hooksPath) and objects/info/alternates are checked and fail closed on includes or tilde paths (card B06)", async () => {
+  const mkRepo = (name: string, config?: string, alternates?: string): string => {
+    const p = dir("gitcfg", name);
+    const g = gitFolder(join(p, ".git"));
+    if (config !== undefined) writeFileSync(join(g, "config"), config);
+    if (alternates !== undefined) {
+      mkdirSync(join(g, "objects", "info"), { recursive: true });
+      writeFileSync(join(g, "objects", "info", "alternates"), alternates);
+    }
+    return p;
+  };
+  const safeHooks = dir("gitcfg", "safe-hooks");
+  const safeObjects = dir("gitcfg", "safe-objects");
+
+  // Clean config pointing only to separate folders passes.
+  const ok = mkRepo("ok", `[core]\n\trepositoryformatversion = 0\n\thooksPath = "${safeHooks}" # comment\n`, `# safe alternate\n${safeObjects}\n`);
+  assert.deepEqual(await judgeSeparate([repo(ok)], guarded), { separate: true });
+
+  // core.worktree pointing into the running installation is refused.
+  const badWorktree = mkRepo("bad-wt", `[core]\n\tworktree = ${install}\n`);
+  await refusedWith([repo(badWorktree)], guarded, /same folder as the running installation's program files/);
+
+  // core.hooksPath pointing inside the controller's data directory is refused.
+  const dataHooks = dir("var", "nimblenewt-data", "hooks");
+  const badHooks = mkRepo("bad-hooks", `[CORE]\n\thooksPath = ${dataHooks}\n`);
+  await refusedWith([repo(badHooks)], guarded, /inside the controller's data directory/);
+
+  // objects/info/alternates pointing into the installation is refused.
+  const installObjs = dir("srv", "nimblenewt", "objects");
+  const badAlt = mkRepo("bad-alt", undefined, `${installObjs}\n`);
+  await refusedWith([repo(badAlt)], guarded, /inside the running installation's program files/);
+
+  // [include] / [includeIf] in the development repo's git config fails closed.
+  const withInclude = mkRepo("with-include", `[include]\n\tpath = /tmp/other.gitconfig\n`);
+  await refusedWith([repo(withInclude)], guarded, /git config includes another config file/);
+
+  // Tilde-relative core.hooksPath fails closed.
+  const withTilde = mkRepo("with-tilde", `[core]\n\thooksPath = ~/hooks\n`);
+  await refusedWith([repo(withTilde)], guarded, /home-relative path/);
+});
