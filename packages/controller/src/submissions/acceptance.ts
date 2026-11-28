@@ -91,6 +91,12 @@ export interface AcceptancePorts {
   readonly reviewAssignments?: (principalId: string, taskId: string) => Promise<readonly string[]>;
   /** Tells the owner (and says who else is affected) that a version under review or accepted was replaced. Best effort: a failure never undoes the replacement. */
   readonly notify?: (notice: { readonly commandId: string; readonly deliverableId: string; readonly text: string }) => Promise<void>;
+  /**
+   * Card P02: verifies that a linked code submission matches the repository's landed head.
+   * When provided, `startReview`, `accept`, and `check` verify every linked code submission; a mismatch
+   * refuses acceptance and voids an active review/acceptance back to `submitted`.
+   */
+  readonly verifyLandedHead?: (taskId: string, submissionId: string) => Promise<{ readonly ok: boolean; readonly reason?: string }>;
 }
 
 const ID = /^dlv-[a-z2-7]{20}$/;
@@ -152,7 +158,7 @@ const WRITERS = ["author", "docs", "qa"] as const;
 const bad = (field: string, message: string): never => { throw new DomainError("invalid_command", `${field}: ${message}`, { field }); };
 const hidden = (what = "deliverable"): never => { throw new DomainError("not_found", `no such ${what}`); };
 /** Thrown inside a decision when the version's artifacts are missing or changed: the caller voids the review, then refuses. */
-class Damaged extends DomainError { constructor(message: string, readonly problems: number) { super("integrity", message); } }
+class Damaged extends DomainError { constructor(message: string, readonly problems: number, readonly invalidationReason = "artifact missing or changed") { super("integrity", message); } }
 
 type Draft = { artifacts?: unknown; submissionIds?: unknown; outcome?: unknown; note?: unknown };
 interface Shape { readonly artifacts: readonly { artifactId: string; role: "source" | "exported"; exportedFrom?: string }[]; readonly submissionIds: readonly string[]; readonly outcome?: Outcome; readonly note?: string }
@@ -562,6 +568,11 @@ export class AcceptanceService {
           const checked = await this.#verify(v.content);
           artifactChecks = checked.checks;
           if (!checked.ok) throw new Damaged(`${checked.problems} problem(s) with the artifacts of version ${v.version}: they are missing or changed, so the review cannot go on`, checked.problems);
+          const headCheck = await this.#verifyLandedHeads(d.taskId, v.content);
+          if (!headCheck.ok) {
+            const msg = headCheck.reason ?? `linked code submission of version ${v.version} does not match the landed head`;
+            throw new Damaged(msg, headCheck.problems, msg);
+          }
         }
         const moved = this.#move(command.id, agg, d, vAgg, v, to, by.id, to === "under-review" ? { reviewer: by.id } : { decidedBy: by.id, decidedAt: this.#runner.now(), ...(reason === undefined ? {} : { reason: redactText(reason) }) }, to === "under-review" ? undefined : reason === undefined ? undefined : redactText(reason));
         if (to === "accepted") {
@@ -576,9 +587,25 @@ export class AcceptanceService {
       const r = await run();
       return { id: r.id, revision: r.revision, replayed: r.replayed };
     } catch (error) {
-      if (error instanceof Damaged && to === "accepted") await this.#invalidate(by, command.id, command.version, scoped, "artifact missing or changed");
+      if (error instanceof Damaged && to === "accepted") await this.#invalidate(by, command.id, command.version, scoped, error.invalidationReason);
       throw error;
     }
+  }
+
+  /** Card P02: verifies every linked code submission against the landed head when `verifyLandedHead` is wired. */
+  async #verifyLandedHeads(taskId: string, content: VersionBody["content"]): Promise<{ ok: boolean; problems: number; reason?: string }> {
+    if (this.#ports.verifyLandedHead === undefined) return { ok: true, problems: 0 };
+    let problems = 0;
+    let firstReason: string | undefined;
+    for (const sub of content.submissions) {
+      if (sub.kind !== "code") continue;
+      const res = await this.#ports.verifyLandedHead(taskId, sub.id);
+      if (!res.ok) {
+        problems += 1;
+        firstReason ??= res.reason ?? `code submission ${sub.id} does not match the landed head`;
+      }
+    }
+    return { ok: problems === 0, problems, ...(firstReason === undefined ? {} : { reason: firstReason }) };
   }
 
   /** Voids a review whose artifacts are missing or changed: under-review or accepted -> submitted, as its own event. Idempotent by the command that found the damage. */
@@ -623,9 +650,12 @@ export class AcceptanceService {
     const vAgg = await this.#version(command.id, d.currentVersion);
     const v = vAgg.body as unknown as VersionBody;
     const checked = await this.#verify(v.content);
-    if (checked.ok) return { id: command.id, ok: true, problems: 0, invalidated: false };
-    const voided = (v.state === "under-review" || v.state === "accepted") && (await this.#invalidate(by, command.id, v.version, scopedCommandId(by.id, commandId), "artifact missing or changed"));
-    return { id: command.id, ok: false, problems: checked.problems, invalidated: voided };
+    const headCheck = await this.#verifyLandedHeads(d.taskId, v.content);
+    if (checked.ok && headCheck.ok) return { id: command.id, ok: true, problems: 0, invalidated: false };
+    const reason = !checked.ok ? "artifact missing or changed" : (headCheck.reason ?? "linked code submission does not match the landed head");
+    const totalProblems = checked.problems + headCheck.problems;
+    const voided = (v.state === "under-review" || v.state === "accepted") && (await this.#invalidate(by, command.id, v.version, scopedCommandId(by.id, commandId), reason));
+    return { id: command.id, ok: false, problems: totalProblems, invalidated: voided };
   }
 
   // ---- reading ---------------------------------------------------------------------------------------------------------------
