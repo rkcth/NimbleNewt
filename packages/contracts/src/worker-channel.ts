@@ -280,9 +280,12 @@ function parseContext(o: Obj): ChannelContext {
   };
 }
 
+/** The most characters a refused bridge reply's message carries across the channel (matches the tool bridge's `DONE_REFUSAL_CHARS` for multi-check `work.end` refusals). */
+export const BRIDGE_REPLY_ERROR_CHARS = 8000;
+
 function reply(o: Obj): BridgeReplyMessage {
   if (o["ok"] === true) return { ok: true, result: obj(o, "result") };
-  if (o["ok"] === false) return { ok: false, code: str(o, "code", 80), message: str(o, "message", 2000) };
+  if (o["ok"] === false) return { ok: false, code: str(o, "code", 80), message: str(o, "message", BRIDGE_REPLY_ERROR_CHARS) };
   return fail("reply.ok: must be true or false");
 }
 

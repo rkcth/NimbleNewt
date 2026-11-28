@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { encodeMessage, type ChannelStart, type FromChild, type ToChild } from "@nimblenewt/contracts";
+import { BRIDGE_REPLY_ERROR_CHARS, encodeMessage, parseToChild, type ChannelStart, type FromChild, type ToChild } from "@nimblenewt/contracts";
 import type { LaunchRequest, RunResult, SandboxRun } from "../sandbox/launcher.js";
 import { PROCESS_LIMITS, ProcessNotEnded, WorkerProcess, type ProcessHandlers } from "./process.js";
 
@@ -425,5 +425,29 @@ test("a process that sends a second piece before the first was acknowledged has 
   assert.equal(writes, 1, "the unacknowledged pieces were not written");
   assert.ok(log.includes("close"));
   release();
+  f.exit(); await p.exited;
+});
+
+test("bridge error replies up to BRIDGE_REPLY_ERROR_CHARS pass intact and over-long ones are bounded so the child channel never faults", async () => {
+  const f = fake();
+  const medium = `work.end done was not accepted:\n1. check failed: ${"a".repeat(5000)}`;
+  const huge = `work.end done was not accepted:\n${"b".repeat(BRIDGE_REPLY_ERROR_CHARS + 4000)}`;
+  let calls = 0;
+  const p = await WorkerProcess.launch(f.launcher as never, { recipe: {} as never, command: ["x"], timeoutMs: 1000, maxOutputBytes: 1000 }, {
+    ...handlers,
+    bridge: async () => (++calls === 1 ? { ok: false, code: "invalid_command", message: medium } : { ok: false, code: "c".repeat(120), message: huge }),
+  });
+  f.send({ t: "bridge", id: 1, token: "t", request: { op: "work.end", callId: "c1" } });
+  f.send({ t: "bridge", id: 2, token: "t", request: { op: "work.end", callId: "c2" } });
+  await waitFor("both replies", () => f.written.filter((m) => m.t === "bridge.reply").length === 2);
+  const replies = f.written.filter((m): m is Extract<ToChild, { t: "bridge.reply" }> => m.t === "bridge.reply");
+  for (const r of replies) assert.deepEqual(parseToChild(JSON.parse(encodeMessage(r))), r, "child parseToChild accepts every reply");
+  const r1 = replies.find((r) => r.id === 1)!.reply;
+  const r2 = replies.find((r) => r.id === 2)!.reply;
+  assert.equal(r1.ok, false);
+  assert.equal(r1.message, medium, "multi-check refusal under the channel bound is preserved intact");
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code.length, 80);
+  assert.equal(r2.message.length, BRIDGE_REPLY_ERROR_CHARS);
   f.exit(); await p.exited;
 });

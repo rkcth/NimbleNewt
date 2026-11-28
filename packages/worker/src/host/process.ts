@@ -1,4 +1,4 @@
-import { ChannelError, LineDecoder, WORKER_CHANNEL_VERSION, encodeMessage, safeTail, safeText, parseFromChild, type BridgeReplyMessage, type ChannelStart, type FromChild, type ThinkingReport, type HeaderList, type ToChild } from "@nimblenewt/contracts";
+import { BRIDGE_REPLY_ERROR_CHARS, ChannelError, LineDecoder, WORKER_CHANNEL_VERSION, encodeMessage, safeTail, safeText, parseFromChild, type BridgeReplyMessage, type ChannelStart, type FromChild, type ThinkingReport, type HeaderList, type ToChild } from "@nimblenewt/contracts";
 import type { LimitEnforcement } from "../sandbox/limits.js";
 import type { LaunchRequest, RunResult, SandboxLauncher, SandboxRun } from "../sandbox/launcher.js";
 import type { RunProcess } from "../sandbox/proc.js";
@@ -309,7 +309,8 @@ export class WorkerProcess {
       this.#bridges++;
       try { reply = await this.#handlers.bridge(m.token, m.request); } catch { reply = { ok: false, code: "internal", message: "the request could not be handled" }; } finally { this.#bridges--; }
     }
-    await this.#send({ t: "bridge.reply", id: m.id, reply });
+    const bounded: BridgeReplyMessage = reply.ok ? reply : { ok: false, code: safeText(reply.code, 80), message: safeText(reply.message, BRIDGE_REPLY_ERROR_CHARS) };
+    await this.#send({ t: "bridge.reply", id: m.id, reply: bounded });
   }
 
   async #fetch(m: Extract<FromChild, { t: "fetch" }>): Promise<void> {

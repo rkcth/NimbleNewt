@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:net";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { SandboxBackend } from "./backend.js";
 import { SandboxError } from "./errors.js";
@@ -577,10 +577,39 @@ describe("failing closed", () => {
     assert.ok(!args.includes("--share-net") && !args.includes("--unshare-all-try") && !args.includes("--dev-bind"));
     const binds: string[] = [];
     for (let i = 0; i < args.length; i++) if (args[i] === "--bind" || args[i] === "--ro-bind") binds.push(`${args[i]} ${args[i + 1]} ${args[i + 2]}`);
-    const hostSources = binds.map((b) => b.split(" ")[1]!).filter((p) => !["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"].includes(p));
+    const etcBinds = binds.filter((b) => b.endsWith(" /etc/passwd") || b.endsWith(" /etc/group"));
+    assert.equal(etcBinds.length, 2, "synthetic /etc/passwd and /etc/group are bound read-only");
+    for (const b of etcBinds) {
+      assert.ok(b.startsWith("--ro-bind "), b);
+      const src = b.split(" ")[1]!;
+      assert.notEqual(src, "/etc/passwd");
+      assert.notEqual(src, "/etc/group");
+      assert.match(readFileSync(src, "utf8"), /^sandbox:x:\d+:/, "synthetic single-line entry, never host accounts");
+    }
+    const hostSources = binds.filter((b) => !etcBinds.includes(b)).map((b) => b.split(" ")[1]!).filter((p) => !["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"].includes(p));
     assert.deepEqual(hostSources.sort(), [r.workdir, r.home, r.scratch, join(r.workdir, ".git")].sort());
     assert.ok(binds.indexOf(`--bind ${r.workdir} /work`) < binds.indexOf(`--ro-bind ${join(r.workdir, ".git")} /work/.git`));
     assert.deepEqual(normalized.env, {});
+  });
+
+  test("inside bubblewrap on Linux, os.userInfo() succeeds using the synthetic sandbox entry and exposes no host accounts", { skip: process.platform !== "linux" }, async () => {
+    const launcher = await SandboxLauncher.create({ protectedPaths: [], audit });
+    if (!launcher.capacity.available) return;
+    const nodeDir = dirname(dirname(process.execPath));
+    const r = recipe({ readOnly: [{ host: nodeDir, guest: "/opt/node" }] });
+    const run = await launcher.launch({
+      recipe: r,
+      command: ["/opt/node/bin/node", "-e", 'const os = require("node:os"), fs = require("node:fs"); console.log(JSON.stringify({ user: os.userInfo(), passwd: fs.readFileSync("/etc/passwd", "utf8") }));'],
+      timeoutMs: 15_000,
+      maxOutputBytes: 4096,
+    });
+    const out = await run.result;
+    assert.equal(out.exitCode, 0, out.stderr);
+    const parsed = JSON.parse(out.stdout) as { user: { username: string; uid: number; gid: number; homedir: string }; passwd: string };
+    assert.equal(parsed.user.username, "sandbox");
+    assert.equal(parsed.user.homedir, "/home/agent");
+    assert.equal(parsed.user.uid, process.getuid!());
+    assert.equal(parsed.passwd.trim().split("\n").length, 1, "only the synthetic sandbox account is present");
   });
 });
 

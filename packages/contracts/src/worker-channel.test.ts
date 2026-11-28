@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHANNEL_UPDATES, ChannelError, LineDecoder, MAX_CHANNEL_LINE_BYTES, MAX_TURN_NUDGES, THINKING_REPORT, TURN_END_KINDS, encodeMessage, endKindOf, parseFromChild, parseToChild, type ChannelStart, type FromChild, type ToChild } from "./index.js";
+import { BRIDGE_REPLY_ERROR_CHARS, CHANNEL_UPDATES, ChannelError, LineDecoder, MAX_CHANNEL_LINE_BYTES, MAX_TURN_NUDGES, THINKING_REPORT, TURN_END_KINDS, encodeMessage, endKindOf, parseFromChild, parseToChild, type ChannelStart, type FromChild, type ToChild } from "./index.js";
 
 const start: ChannelStart = {
   attemptId: "att-1", agentId: "agent:ann", namespaceId: "abcdef0123456789", credential: "tok", storeDir: "/home/agent/pi", relayBase: "http://relay.invalid",
@@ -155,4 +155,12 @@ test("a start may carry selected updates (card G09): kept as given, bounded, and
   for (const bad of [Array.from({ length: CHANNEL_UPDATES.items + 1 }, () => one), [{ ...one, requestId: "" }], [{ ...one, text: "x".repeat(CHANNEL_UPDATES.text + 1) }], [{ ...one, origin: 7 }], ["text"], "text"]) {
     assert.throws(() => parseToChild({ t: "start", v: 1, start: { ...base, updates: bad } }), ChannelError, JSON.stringify(bad).slice(0, 80));
   }
+});
+
+test("a refused bridge reply carries up to BRIDGE_REPLY_ERROR_CHARS (multi-check work.end refusals) and refuses anything longer", () => {
+  const longMessage = `work.end done was not accepted:\n${"x".repeat(BRIDGE_REPLY_ERROR_CHARS - 32)}`;
+  assert.equal(longMessage.length, BRIDGE_REPLY_ERROR_CHARS);
+  const ok: ToChild = { t: "bridge.reply", id: 7, reply: { ok: false, code: "invalid_command", message: longMessage } };
+  assert.deepEqual(parseToChild(JSON.parse(encodeMessage(ok))), ok);
+  assert.throws(() => parseToChild({ t: "bridge.reply", id: 7, reply: { ok: false, code: "invalid_command", message: "x".repeat(BRIDGE_REPLY_ERROR_CHARS + 1) } }), ChannelError);
 });

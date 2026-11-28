@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readlinkSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -12,6 +12,38 @@ const SYSTEM_DIRS = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx
 /** Read-only files the dynamic loader and command alternatives look for; a missing one is skipped. */
 const SYSTEM_EXTRAS = ["/etc/ld.so.cache", "/etc/alternatives"] as const;
 const GUEST_PATH = "/usr/bin:/bin";
+
+/**
+ * Synthetic one-line /etc/passwd and /etc/group for the sandbox's own uid/gid (zero host accounts exposed).
+ * Without them, programs that call getpwuid(getuid()) inside `--unshare-user` (such as Node's `os.userInfo()`,
+ * `embedded-postgres`, or `git`) fail with ENOENT. Cached per uid:gid in a private 0700 temp folder and removed on exit.
+ */
+interface SyntheticEtc { readonly dir: string; readonly passwd: string; readonly group: string }
+const syntheticEtcCache = new Map<string, SyntheticEtc>();
+let syntheticEtcCleanupRegistered = false;
+
+function syntheticEtc(): SyntheticEtc {
+  const uid = process.getuid?.() ?? 1000;
+  const gid = process.getgid?.() ?? 1000;
+  const key = `${uid}:${gid}`;
+  const existing = syntheticEtcCache.get(key);
+  if (existing !== undefined && existsSync(existing.passwd) && existsSync(existing.group)) return existing;
+  const dir = mkdtempSync(join(tmpdir(), "nimblenewt-bwrap-etc-"));
+  const passwd = join(dir, "passwd");
+  const group = join(dir, "group");
+  writeFileSync(passwd, `sandbox:x:${uid}:${gid}:sandbox:${GUEST.home}:/bin/sh\n`, { mode: 0o444 });
+  writeFileSync(group, `sandbox:x:${gid}:\n`, { mode: 0o444 });
+  const entry: SyntheticEtc = { dir, passwd, group };
+  syntheticEtcCache.set(key, entry);
+  if (!syntheticEtcCleanupRegistered) {
+    syntheticEtcCleanupRegistered = true;
+    process.once("exit", () => {
+      for (const e of syntheticEtcCache.values()) { try { rmSync(e.dir, { recursive: true, force: true }); } catch { /* best effort on exit */ } }
+      syntheticEtcCache.clear();
+    });
+  }
+  return entry;
+}
 
 export interface BubblewrapOptions {
   /** The bubblewrap program. Default: `bwrap`, found on PATH. */
@@ -35,6 +67,8 @@ export function bubblewrapBackend(options: BubblewrapOptions = {}): SandboxBacke
       else if (stats.isDirectory()) args.push("--ro-bind", dir, dir);
     }
     for (const extra of SYSTEM_EXTRAS) args.push("--ro-bind-try", extra, extra);
+    const etc = syntheticEtc();
+    args.push("--ro-bind", etc.passwd, "/etc/passwd", "--ro-bind", etc.group, "/etc/group");
     args.push("--bind", recipe.workdir, GUEST.work, "--bind", recipe.home, GUEST.home, "--bind", recipe.scratch, GUEST.scratch);
     for (const mount of recipe.readOnly) args.push("--ro-bind", mount.host, mount.guest);
     for (const name of recipe.protectedSubpaths) {
