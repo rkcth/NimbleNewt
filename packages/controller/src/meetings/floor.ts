@@ -72,6 +72,8 @@ export interface FloorDeps {
   readonly deskNotes?: (agent: string, recordId: string) => Promise<string | undefined>;
   /** Per-task and per-provider budgets: `ok: false` says what is reached. */
   readonly budget?: (agent: string, projectId: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>;
+  /** Per-route visible-text token cap (card M00, proposal 6): overrides the default statement cap for routes that configure `visibleTextTokens`. Absent or undefined: use the meeting setting. */
+  readonly visibleCap?: (agent: string, projectId: string) => Promise<number | undefined>;
   /** Makes an owned follow-up task and gives it to its owner when it has one (`assigned` says whether that worked). The command ID is stable, so a repeat makes no second task. */
   readonly followUps?: { create(input: { commandId: string; projectId: string; title: string; description: string; owner?: string }): Promise<{ id: string; assigned?: boolean }> };
   /** A member's saved checkpoint, for a question put to one who is not in the room. */
@@ -437,12 +439,16 @@ export class MeetingFloorService {
     const budget = await this.#deps.budget?.(input.agent, b.projectId).catch(() => ({ ok: false as const, reason: "the budget could not be read" }));
     if (budget !== undefined && !budget.ok) await this.#deps.notifyOwner?.({ recordId: b.recordId, projectId: b.projectId, kind: "budget", text: `${input.agent} could not take its turn in a meeting: the budget is reached (${budget.reason}).` }).catch(() => undefined);
     if (budget !== undefined && !budget.ok) return { agent: input.agent, text: "", noResponse: `budget reached: ${budget.reason}`, usage: zero, deliveredUpTo: input.deliveredUpTo };
+    const routeCap = await this.#deps.visibleCap?.(input.agent, b.projectId).catch(() => undefined);
+    const visible = routeCap !== undefined && Number.isSafeInteger(routeCap) && routeCap >= 1
+      ? (input.visible === b.settings.turnTokens ? routeCap : Math.min(input.visible, routeCap))
+      : input.visible;
     const ac = new AbortController();
     const cancel = (this.#deps.timer ?? defaultTimer)(this.#hangMs(b), () => ac.abort());
     const hung = new Promise<never>((_, reject) => ac.signal.addEventListener("abort", () => reject(new Error(`no answer within ${b.settings.hangTimeoutSeconds} seconds`)), { once: true }));
     try {
-      const reply = await Promise.race([this.#deps.runner.turn({ kind: input.kind, agent: input.agent, recordId: b.recordId, prompt: input.prompt, maxVisibleTokens: input.visible, maxHiddenTokens: b.settings.hiddenReasoningTokens, signal: ac.signal, ...(input.round === undefined ? {} : { round: input.round }) }), hung]);
-      const acct = accountTurn(recordText(reply.text, FLOOR_LIMITS.text * 2), reply.usage, { visible: input.visible, hidden: b.settings.hiddenReasoningTokens });
+      const reply = await Promise.race([this.#deps.runner.turn({ kind: input.kind, agent: input.agent, recordId: b.recordId, prompt: input.prompt, maxVisibleTokens: visible, maxHiddenTokens: b.settings.hiddenReasoningTokens, signal: ac.signal, ...(input.round === undefined ? {} : { round: input.round }) }), hung]);
+      const acct = accountTurn(recordText(reply.text, FLOOR_LIMITS.text * 2), reply.usage, { visible, hidden: b.settings.hiddenReasoningTokens });
       return {
         agent: input.agent, text: acct.text, deliveredUpTo: input.deliveredUpTo,
         usage: { visible: acct.visibleTokens, hidden: acct.hiddenTokens, input: reply.usage?.inputTokens ?? estimateTokens(input.prompt.text), cached: reply.usage?.cachedTokens ?? 0 },

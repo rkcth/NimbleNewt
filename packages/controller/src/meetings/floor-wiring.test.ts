@@ -6,7 +6,7 @@ import { stopServer } from "../domain/testing/backends.js";
 import type { FloorDeps } from "./floor.js";
 import type { FloorBody } from "./floor-types.js";
 import { floorSuite, type FloorWorld } from "./floor-suite.js";
-import { floorFollowUps, floorSourceRevision } from "./floor-wiring.js";
+import { floorFollowUps, floorSourceRevision, floorVisibleCap } from "./floor-wiring.js";
 
 // Card M05, the production side of two floor ports: a source an answer to the owner cites is checked against the meeting's own project only (stale, or "not checked", never taken as current), and what an ended meeting left
 // open becomes follow-up tasks given to the agents that own them, made by the floor itself once the meeting has ended.
@@ -221,4 +221,25 @@ floorSuite(test, "an archived project's ended meeting makes no follow-ups and sp
   await setProject(w, "active");
   await w.floor.tick(w.service);
   assert.ok(calls >= 1 && (await floorOf(w, rec)).followUpsAt !== undefined, "made once the project is back");
+});
+
+test("floorVisibleCap reads per-route visibleTextTokens and fails open to undefined when absent or throwing", async () => {
+  const cap = floorVisibleCap({
+    routeOf: async (agent) => (agent === "agent:local" ? "radiance/qwen" : agent === "agent:cloud" ? "cloud/fast" : undefined),
+    budget: async (route) => (route === "radiance/qwen" ? { maxTokens: 6000, visibleTextTokens: 300 } : route === "cloud/fast" ? { maxTokens: 4000 } : undefined),
+  });
+  assert.equal(await cap("agent:local", "proj-a"), 300);
+  assert.equal(await cap("agent:cloud", "proj-a"), undefined);
+  assert.equal(await cap("agent:none", "proj-a"), undefined);
+  const broken = floorVisibleCap({ routeOf: async () => { throw new Error("boom"); }, budget: async () => undefined });
+  assert.equal(await broken("agent:local", "proj-a"), undefined);
+});
+
+floorSuite(test, "MeetingFloorService applies visibleCap to turn maxVisibleTokens (card M00)", async (w) => {
+  const seenLimits: number[] = [];
+  w.reopen({ ...production(w), visibleCap: async (agent) => (agent === w.pA ? 300 : 120) });
+  w.script.on((r) => { seenLimits.push(r.maxVisibleTokens); return undefined; });
+  const rec = await meetingWithInvestigation(w);
+  assert.ok(rec.length > 0);
+  assert.ok(seenLimits.includes(300) || seenLimits.includes(120), `expected route visibleCap in ${JSON.stringify(seenLimits)}`);
 });

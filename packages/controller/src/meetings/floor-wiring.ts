@@ -1,4 +1,5 @@
 import type { AssignTask } from "../domain/assignments.js";
+import type { RouteBudget } from "../routing/policy.js";
 import type { ControllerStorage } from "../storage/types.js";
 import type { FloorDeps } from "./floor.js";
 import { isShareableKind } from "./shareable.js";
@@ -44,5 +45,23 @@ export function floorFollowUps(deps: {
         return { id: t.id, assigned: true };
       } catch { return { id: t.id, assigned: false }; }
     },
+  };
+}
+
+/**
+ * `floorVisibleCap` (card M00, proposal 6): reads the route's `visibleTextTokens` cap from routing policy
+ * for the route selected for `(agent, projectId)`. Returns `undefined` if no route or cap is configured, or on read error.
+ */
+export function floorVisibleCap(deps: {
+  readonly routeOf: (agent: string, projectId: string) => Promise<string | undefined>;
+  readonly budget: (route: string) => Promise<RouteBudget | undefined>;
+}): NonNullable<FloorDeps["visibleCap"]> {
+  return async (agent, projectId) => {
+    try {
+      const route = await deps.routeOf(agent, projectId);
+      if (route === undefined || route === "") return undefined;
+      const b = await deps.budget(route);
+      return b?.visibleTextTokens;
+    } catch { return undefined; }
   };
 }
