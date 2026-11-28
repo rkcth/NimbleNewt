@@ -1,1 +1,2 @@
 export { WORKSPACE_LIMITS, WORKSPACE_OPERATIONS, WorkspaceOpService, type CarriedLanding, type RestackOutcome, type WorkspaceAnswer, type LandingPage, type WorkspaceCall, type WorkspaceDeps, type WorkspaceOperation, type WorkspaceOutcome, type WorkspacePort, type WorkspaceRecordBody, type WorkspaceState, type SubmissionCommitBody } from "./workspace-ops.js";
+export { EXTERNAL_PR_STATUSES, ExternalPrService, type ExternalAttribution, type ExternalEffectEntry, type ExternalPrBody, type ExternalPrRevision, type ExternalPrStatus } from "./external-pr.js";
