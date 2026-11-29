@@ -84,6 +84,18 @@ test("the meeting procedure runs through the state API: the owner's settings (ro
     const ran = await call(boot.token, "meeting.proc.run", { motionId: again.result.motionId });
     assert.equal(ran.result.done, true, JSON.stringify(ran));
     assert.equal((await call(boot.token, "meeting.record.motion", { motionId: again.result.motionId })).result.item.state, "adopted");
+    // Card M06: quorum and threshold are configurable and pinned when a vote opens; changing them mid-vote never affects an open vote.
+    const moved3 = await call(ann, "meeting.record.move", { recordId: rec, text: "Pin quorum mid-vote." }, "mv3");
+    const motion3 = moved3.result.id as string;
+    await c.services.records.openVote(rob, { commandId: "vo3", motionId: motion3, expectedVersion: 1 });
+    // Change quorum & threshold to unanimous MID-VOTE.
+    const st4 = await c.services.configuration.stage(rob, { commandId: "s4", layer: "installation", expectedRevision: 2, set: { "meeting.vote.quorum": "unanimous", "meeting.vote.threshold": "unanimous" } });
+    await c.services.configuration.apply(rob, { commandId: "a4", layer: "installation", expectedRevision: st4.revision });
+    await c.services.records.castBallot(people.get("agent:ann")!, { commandId: "vc3a", motionId: motion3, version: 1, value: "yes", reason: "yes" });
+    await c.services.records.castBallot(people.get("agent:cat")!, { commandId: "vc3c", motionId: motion3, version: 1, value: "yes", reason: "yes" });
+    await c.services.records.castBallot(people.get("agent:bob")!, { commandId: "vc3b", motionId: motion3, version: 1, value: "no", reason: "no" });
+    const closed3 = await c.services.records.closeVote(rob, { commandId: "vcl3", motionId: motion3 });
+    assert.equal(closed3.state, "adopted", "pinned majority rules hold despite mid-vote switch to unanimous");
     // The summary says how the motions were run.
     assert.ok((await call(boot.token, "meeting.record.finish", { recordId: rec }, "f1")).ok);
     const summary = await call(boot.token, "meeting.record.summary", { recordId: rec });

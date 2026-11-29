@@ -7,7 +7,7 @@ const roster = ["agent:a", "agent:b", "agent:c", "agent:d"];
 const ballots = (...pairs: [string, BallotValue][]): CountedBallot[] => pairs.map(([voter, value]) => ({ voter, value, reason: "because", revisions: 1 }));
 
 test("quorum is a majority of the whole roster", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 8].map(quorumOf), [1, 2, 2, 3, 3, 5]);
+  assert.deepEqual([1, 2, 3, 4, 5, 8].map((n) => quorumOf(n)), [1, 2, 2, 3, 3, 5]);
 });
 
 test("the tally counts abstentions toward quorum, leaves absent members out and never turns silence into a vote", () => {
@@ -73,4 +73,24 @@ test("the summary's consistency check fails when a change is listed twice, is mi
   assert.equal(isConsistent(rows, ["d1"], [...applied, ...notApplied], notApplied, ["d1/c3"]), false, "a change in two lists");
   assert.equal(isConsistent(rows, [], applied, notApplied, ["d1/c3"]), false, "adopted does not match");
   assert.equal(isConsistent([row("d1", ["bogus"])], ["d1"], [], [], []), false, "an unknown state is in no list");
+});
+
+test("M06 configurable quorum and threshold rules (majority, two-thirds, unanimous)", () => {
+  assert.deepEqual([quorumOf(4, "majority"), quorumOf(4, "two-thirds"), quorumOf(4, "unanimous")], [3, 3, 4]);
+  assert.deepEqual([quorumOf(5, "majority"), quorumOf(5, "two-thirds"), quorumOf(5, "unanimous")], [3, 4, 5]);
+  const roster = ["agent:a", "agent:b", "agent:c", "agent:d", "agent:e"];
+  const threeYesOneNo = [
+    { voter: "agent:a", value: "yes" as const, reason: "ok", revisions: 0 },
+    { voter: "agent:b", value: "yes" as const, reason: "ok", revisions: 0 },
+    { voter: "agent:c", value: "yes" as const, reason: "ok", revisions: 0 },
+    { voter: "agent:d", value: "no" as const, reason: "no", revisions: 0 },
+  ];
+  const tTwoThirds = tallyOf(roster, [], threeYesOneNo, "two-thirds");
+  assert.equal(tTwoThirds.quorum, 4);
+  assert.equal(verdictOf(tTwoThirds, threeYesOneNo, "agent:a", roster, true, "two-thirds").state, "decided");
+  // 3 of 4 yes = 75% >= 2/3 -> adopted; under unanimous -> rejected; under unanimous quorum (5) -> no-quorum.
+  assert.deepEqual(verdictOf(tTwoThirds, threeYesOneNo, "agent:a", roster, true, "two-thirds"), { state: "decided", outcome: "adopted" });
+  assert.deepEqual(verdictOf(tTwoThirds, threeYesOneNo, "agent:a", roster, true, "unanimous"), { state: "decided", outcome: "rejected" });
+  const tUnan = tallyOf(roster, [], threeYesOneNo, "unanimous");
+  assert.deepEqual(verdictOf(tUnan, threeYesOneNo, "agent:a", roster, true, "majority"), { state: "decided", outcome: "no-quorum" });
 });

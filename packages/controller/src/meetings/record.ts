@@ -26,7 +26,7 @@ import {
 } from "./record-types.js";
 import { buildSummary } from "./summary.js";
 import { PROCEDURE_KIND, noteOf, type ProcedureBody } from "./procedure-types.js";
-import { BALLOT_VALUES, castingOutcome, tallyOf, verdictOf, type BallotValue, type CountedBallot, type VoteOutcome, type Tally, type TieBreak } from "./votes.js";
+import { BALLOT_VALUES, castingOutcome, tallyOf, verdictOf, type BallotValue, type CountedBallot, type QuorumRule, type ThresholdRule, type VoteOutcome, type Tally, type TieBreak } from "./votes.js";
 
 export type * from "./record-types.js";
 
@@ -222,6 +222,8 @@ export interface RecordOptions extends RunnerOptions {
   readonly voteMinutes?: number;
   /** Minutes after a meeting ends before the lease hands its outcomes back by itself (default 60; card M03i). Until then the owner, a host or a service can return them with a question to the owner. */
   readonly autoReturnMinutes?: number;
+  /** Configured quorum & adoption threshold rules read when a vote opens and pinned on the motion so mid-vote changes never affect an open vote (card M06). */
+  readonly voteRules?: () => Promise<{ readonly quorum?: QuorumRule; readonly threshold?: ThresholdRule }>;
 }
 
 /** What the steward agent is shown about a change: the kind, class, target, a cut and redacted summary of what the agents wrote, a digest of the patch, safe counters, and how much widening this decision has already done on a delegate's leave. */
@@ -749,7 +751,10 @@ export class MeetingRecordService {
         // The procedure (card M06): a motion that has gone through the comment rounds is voted on only when its objection check is settled. The owner's own order to open the vote is the owner's ruling and passes.
         const proc = known<ProcedureBody>(await this.#runner.get(PROCEDURE_KIND, derivedId("mpr", motionId)));
         if (proc !== undefined && by.kind !== "owner" && proc.stage !== "ready") throw new DomainError("invalid_command", `motion ${motion.number} is at the ${proc.stage} stage of its procedure (${proc.stage === "ruling" ? "an objection or a request for research waits for the chair's or the owner's ruling" : "the comment rounds and the objection check come first"}); a vote opens when it is ready`, { field: "motionId" });
-        const tally = tallyOf(head.body.roster, head.body.withheld, []);
+        const rules = (await this.#options.voteRules?.()) ?? {};
+        const quorumRule: QuorumRule = rules.quorum ?? "majority";
+        const thresholdRule: ThresholdRule = rules.threshold ?? "majority";
+        const tally = tallyOf(head.body.roster, head.body.withheld, [], quorumRule);
         if (tally.eligible < tally.quorum) throw new DomainError("invalid_command", `only ${tally.eligible} of ${tally.roster} members can be asked and ${tally.quorum} are needed, so a binding vote is deferred; reports and discussion go on`, { field: "motionId" });
         for (const o of head.body.motions) {
           if (o === motionId) continue;
@@ -761,7 +766,7 @@ export class MeetingRecordService {
         closesAt = addMinutes(now, minutes);
         const seq = head.body.nextSeq;
         const done = this.#append(head, head.body, [{ kind: "vote", by: by.id, speaker: by.id, text: `Voting opened on motion ${motion.number} (version ${motion.version}). A majority of the roster (${tally.quorum} of ${tally.roster}) must cast ballots; closes at ${closesAt}.`, motionId, motionVersion: motion.version, data: { phase: "opened", closesAt } }]);
-        const next: MotionBody = { ...motion, state: "voting", limitMinutes: minutes, votingOpenedAt: now, closesAt, ...(head.body.chair === undefined ? {} : { chairAtOpen: head.body.chair }), trail: [...motion.trail, { entryId: entryIdOf(motion.recordId, seq), seq, kind: "vote" }] };
+        const next: MotionBody = { ...motion, state: "voting", limitMinutes: minutes, votingOpenedAt: now, closesAt, quorumAtOpen: quorumRule, thresholdAtOpen: thresholdRule, ...(head.body.chair === undefined ? {} : { chairAtOpen: head.body.chair }), trail: [...motion.trail, { entryId: entryIdOf(motion.recordId, seq), seq, kind: "vote" }] };
         return { ref: { kind: "meeting-motion", id: motionId }, creates: false, changes: [{ type: "update", ref: { kind: "meeting-motion", id: motionId }, expectedRevision: found.revision, body: json(next) }, ...done.changes], detail: { projectId: motion.projectId } };
       },
     }));
@@ -898,7 +903,9 @@ export class MeetingRecordService {
         const now = this.#runner.now();
         const expired = (motion.closesAt !== undefined && motion.heldAt === undefined && ms(now) >= ms(motion.closesAt));
         const ballots = await this.#ballots(motionId, motion, rec);
-        const tally = tallyOf(rec.roster, rec.withheld, ballots);
+        const quorumRule: QuorumRule = motion.quorumAtOpen ?? "majority";
+        const thresholdRule: ThresholdRule = motion.thresholdAtOpen ?? "majority";
+        const tally = tallyOf(rec.roster, rec.withheld, ballots, quorumRule);
         const chairCanCast = rec.chair !== undefined && rec.chair === motion.chairAtOpen && !rec.withheld.includes(rec.chair);
         if (casting !== undefined) {
           if (motion.state !== "tie-pending" || motion.castingDeadline === undefined) throw new DomainError("invalid_command", `motion ${motion.number} is not waiting for a casting vote`, { field: "motionId" });
@@ -916,7 +923,7 @@ export class MeetingRecordService {
         if (motion.heldAt !== undefined) throw new DomainError("invalid_command", `the vote on motion ${motion.number} is held for the owner's inquiry`, { field: "motionId" });
         if (!expired && tally.silent.length > 0) throw new DomainError("invalid_command", `${tally.silent.length} member(s) have not voted and the time limit (${motion.closesAt ?? "-"}) has not passed`, { field: "motionId" });
         // Only the chair the vote opened under counts: a chair named or changed since gets neither its ballot nor a casting vote.
-        const verdict = verdictOf(tally, ballots, rec.chair !== undefined && rec.chair === motion.chairAtOpen ? rec.chair : undefined, rec.roster, chairCanCast);
+        const verdict = verdictOf(tally, ballots, rec.chair !== undefined && rec.chair === motion.chairAtOpen ? rec.chair : undefined, rec.roster, chairCanCast, thresholdRule);
         if (verdict.state === "decided") return this.#conclude(head, found, motion, ballots, tally, verdict.outcome, verdict.tie, by, (s, d) => { state = s; decisionId = d; });
         // A tie only the chair can break: the vote stays unrevealed until the casting vote or its deadline.
         state = "tie-pending";

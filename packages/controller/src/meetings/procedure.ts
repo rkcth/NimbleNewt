@@ -838,7 +838,7 @@ export class MeetingProcedureService {
     let given: Partial<ProcedureSettings> = {};
     try { given = (await this.#options.settings?.()) ?? {}; } catch { given = {}; }
     const pick = <K extends keyof ProcedureSettings>(k: K): ProcedureSettings[K] => (given[k] === undefined ? PROCEDURE_DEFAULTS[k] : (given[k] as ProcedureSettings[K]));
-    return { rounds: pick("rounds"), objectionReruns: pick("objectionReruns"), maxRevisions: pick("maxRevisions"), tabling: pick("tabling"), echoFlag: pick("echoFlag"), seating: pick("seating") };
+    return { rounds: pick("rounds"), objectionReruns: pick("objectionReruns"), maxRevisions: pick("maxRevisions"), tabling: pick("tabling"), echoFlag: pick("echoFlag"), seating: pick("seating"), quorum: pick("quorum"), threshold: pick("threshold") };
   }
 
   async #load(motionId: string): Promise<Aggregate & { body: ProcedureBody }> {

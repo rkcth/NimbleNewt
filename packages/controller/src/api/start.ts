@@ -1599,6 +1599,16 @@ async function startControllerWith(options: StartOptions, takeLock: (() => Promi
         // Owner decision 2026-10-30: a reassignment is made at once; a new holder without the rights is reported to the owner (and the chair), once per change (the notification's command ID comes from the change's).
         reassignWarningSink({ notifications, storage, messages }));
     const records = MeetingRecordService.withEpoch(storage, epoch, { meetings, decisions }, {
+      // Card M06: quorum and adoption threshold are configurable per installation and pinned when each vote opens (never changing mid-vote).
+      voteRules: async () => {
+        const v = await configuration.installationValues(["meeting.vote.quorum", "meeting.vote.threshold"]);
+        const q = v["meeting.vote.quorum"];
+        const t = v["meeting.vote.threshold"];
+        return {
+          ...(q === "majority" || q === "two-thirds" || q === "unanimous" ? { quorum: q } : {}),
+          ...(t === "majority" || t === "two-thirds" || t === "unanimous" ? { threshold: t } : {}),
+        };
+      },
       // A cited record may be shown to a meeting's readers only when it is a project-visible kind and exists; desks, scratch and unknown kinds stay private (card M02e).
       shareable: shareableCite(storage),
       // A meeting may retitle or reword a task; the change is made by the project service as the agent that holds the right, and only once (card M02c).

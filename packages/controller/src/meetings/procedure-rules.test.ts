@@ -50,7 +50,7 @@ test("an echo needs three voters, every stance known and every stance and ballot
 
 test("the settings check their values and carry the proposed defaults", () => {
   const by = new Map(PROCEDURE_SETTINGS.map((d) => [d.key, d]));
-  assert.deepEqual([...by.keys()].sort(), ["meeting.echoFlag", "meeting.objection.reruns", "meeting.rounds", "meeting.seating", "meeting.tabling", "meeting.vote.maxRevisions"]);
+  assert.deepEqual([...by.keys()].sort(), ["meeting.echoFlag", "meeting.objection.reruns", "meeting.rounds", "meeting.seating", "meeting.tabling", "meeting.vote.maxRevisions", "meeting.vote.quorum", "meeting.vote.threshold"]);
   assert.equal(by.get("meeting.rounds")!.fallback, PROCEDURE_DEFAULTS.rounds);
   assert.equal(by.get("meeting.rounds")!.check(3), 3);
   for (const bad of [0, 6, 2.5, "2", null]) assert.throws(() => by.get("meeting.rounds")!.check(bad));
@@ -60,6 +60,10 @@ test("the settings check their values and carry the proposed defaults", () => {
   assert.throws(() => by.get("meeting.tabling")!.check("yes"));
   assert.throws(() => by.get("meeting.seating")!.check("random"));
   assert.equal(by.get("meeting.seating")!.check("listed"), "listed");
-  assert.deepEqual(PROCEDURE_DEFAULTS, { rounds: 2, objectionReruns: 2, maxRevisions: 3, tabling: true, echoFlag: true, seating: "diverse" });
+  assert.equal(by.get("meeting.vote.quorum")!.check("two-thirds"), "two-thirds");
+  assert.throws(() => by.get("meeting.vote.quorum")!.check("half"));
+  assert.equal(by.get("meeting.vote.threshold")!.check("unanimous"), "unanimous");
+  assert.throws(() => by.get("meeting.vote.threshold")!.check("plurality"));
+  assert.deepEqual(PROCEDURE_DEFAULTS, { rounds: 2, objectionReruns: 2, maxRevisions: 3, tabling: true, echoFlag: true, seating: "diverse", quorum: "majority", threshold: "majority" });
   for (const d of PROCEDURE_SETTINGS) assert.equal(d.installationOnly, true, `${d.key} is the owner's alone`);
 });

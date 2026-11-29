@@ -40,14 +40,24 @@ export interface TieBreak {
   readonly reason: string;
 }
 
-export const quorumOf = (roster: number): number => Math.floor(roster / 2) + 1;
+export type QuorumRule = "majority" | "two-thirds" | "unanimous";
+export type ThresholdRule = "majority" | "two-thirds" | "unanimous";
+export const QUORUM_RULES: readonly QuorumRule[] = ["majority", "two-thirds", "unanimous"];
+export const THRESHOLD_RULES: readonly ThresholdRule[] = ["majority", "two-thirds", "unanimous"];
 
-export function tallyOf(roster: readonly string[], withheld: readonly string[], ballots: readonly CountedBallot[]): Tally {
+export const quorumOf = (roster: number, rule: QuorumRule = "majority"): number => {
+  if (roster <= 0) return 1;
+  if (rule === "unanimous") return roster;
+  if (rule === "two-thirds") return Math.ceil((roster * 2) / 3);
+  return Math.floor(roster / 2) + 1;
+};
+
+export function tallyOf(roster: readonly string[], withheld: readonly string[], ballots: readonly CountedBallot[], quorumRule: QuorumRule = "majority"): Tally {
   const eligible = roster.filter((r) => !withheld.includes(r));
   const counted = ballots.filter((b) => eligible.includes(b.voter));
   const count = (v: BallotValue): number => counted.filter((b) => b.value === v).length;
   return {
-    roster: roster.length, eligible: eligible.length, quorum: quorumOf(roster.length), cast: counted.length, yes: count("yes"), no: count("no"), abstain: count("abstain"),
+    roster: roster.length, eligible: eligible.length, quorum: quorumOf(roster.length, quorumRule), cast: counted.length, yes: count("yes"), no: count("no"), abstain: count("abstain"),
     absent: roster.filter((r) => withheld.includes(r)), silent: eligible.filter((r) => !counted.some((b) => b.voter === r)),
   };
 }
@@ -60,8 +70,18 @@ export type VoteVerdict =
 /**
  * What a closed vote came to. `chair` is the meeting's chair (undefined: none). The caller says whether the chair may still cast a casting vote (`chairCanCast`: it is the chair the vote opened under, and is not absent).
  */
-export function verdictOf(tally: Tally, ballots: readonly CountedBallot[], chair: string | undefined, roster: readonly string[], chairCanCast: boolean): VoteVerdict {
+export function verdictOf(tally: Tally, ballots: readonly CountedBallot[], chair: string | undefined, roster: readonly string[], chairCanCast: boolean, threshold: ThresholdRule = "majority"): VoteVerdict {
   if (tally.cast < tally.quorum) return { state: "decided", outcome: "no-quorum" };
+  if (threshold === "two-thirds") {
+    const decided = tally.yes + tally.no;
+    if (decided === 0) return { state: "decided", outcome: "failed", tie: { how: "none", reason: "nobody voted yes or no" } };
+    return { state: "decided", outcome: tally.yes * 3 >= decided * 2 ? "adopted" : "rejected" };
+  }
+  if (threshold === "unanimous") {
+    const decided = tally.yes + tally.no;
+    if (decided === 0) return { state: "decided", outcome: "failed", tie: { how: "none", reason: "nobody voted yes or no" } };
+    return { state: "decided", outcome: tally.no === 0 && tally.yes > 0 ? "adopted" : "rejected" };
+  }
   if (tally.yes > tally.no) return { state: "decided", outcome: "adopted" };
   if (tally.no > tally.yes) return { state: "decided", outcome: "rejected" };
   if (tally.yes === 0) return { state: "decided", outcome: "failed", tie: { how: "none", reason: "nobody voted yes or no" } };

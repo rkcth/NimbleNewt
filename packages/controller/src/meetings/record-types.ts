@@ -1,5 +1,5 @@
 import type { JsonObject } from "../storage/types.js";
-import type { BallotValue, VoteOutcome, Tally, TieBreak } from "./votes.js";
+import type { BallotValue, QuorumRule, ThresholdRule, VoteOutcome, Tally, TieBreak } from "./votes.js";
 
 /** What kind of entry the meeting record holds. Motions, amendments, votes are made only by their own commands (they carry structure); the others are appended with `append`. */
 export type EntryKind = "statement" | "owner-message" | "motion" | "amendment" | "ruling" | "vote" | "correction" | "presence";
@@ -106,11 +106,18 @@ export interface MotionBody {
   readonly trail: readonly { readonly entryId: string; readonly seq: number; readonly kind: EntryKind }[];
   /** The owner-decision topic the motion touches, if any: a recorded owner decision on it is not overridden. */
   readonly topic?: string;
+  /** Optional plain-English scope of the motion (card M06). */
+  readonly scope?: string;
+  /** Optional plain-English rationale for the motion (card M06). */
+  readonly rationale?: string;
   readonly agendaItemId?: string;
   readonly changes: readonly ProposedChange[];
   readonly sources?: readonly SourceCite[];
   readonly state: MotionState;
   readonly chairAtOpen?: string;
+  /** Pinned when the vote opens so changing quorum/threshold settings mid-vote never affects an open vote (card M06). */
+  readonly quorumAtOpen?: QuorumRule;
+  readonly thresholdAtOpen?: ThresholdRule;
   readonly limitMinutes: number;
   readonly votingOpenedAt?: string;
   readonly closesAt?: string;
