@@ -700,23 +700,27 @@ test("git-config folders (core.worktree, core.hooksPath) and objects/info/altern
   };
   const safeHooks = dir("gitcfg", "safe-hooks");
   const safeObjects = dir("gitcfg", "safe-objects");
+  // Git config treats backslash as an escape character; git itself writes forward slashes (or doubled backslashes) on Windows.
+  const gitPath = (p: string): string => p.replace(/\\/g, "/");
 
-  // Clean config pointing only to separate folders passes.
-  const ok = mkRepo("ok", `[core]\n\trepositoryformatversion = 0\n\thooksPath = "${safeHooks}" # comment\n`, `# safe alternate\n${safeObjects}\n`);
+  // Clean config pointing only to separate folders passes (both forward-slash and escaped-backslash forms).
+  const ok = mkRepo("ok", `[core]\n\trepositoryformatversion = 0\n\thooksPath = "${gitPath(safeHooks)}" # comment\n`, `# safe alternate\n${gitPath(safeObjects)}\n`);
   assert.deepEqual(await judgeSeparate([repo(ok)], guarded), { separate: true });
+  const okEscaped = mkRepo("ok-esc", `[core]\n\thooksPath = "${safeHooks.replace(/\\/g, "\\\\")}"\n`);
+  assert.deepEqual(await judgeSeparate([repo(okEscaped)], guarded), { separate: true });
 
   // core.worktree pointing into the running installation is refused.
-  const badWorktree = mkRepo("bad-wt", `[core]\n\tworktree = ${install}\n`);
+  const badWorktree = mkRepo("bad-wt", `[core]\n\tworktree = ${gitPath(install)}\n`);
   await refusedWith([repo(badWorktree)], guarded, /same folder as the running installation's program files/);
 
   // core.hooksPath pointing inside the controller's data directory is refused.
   const dataHooks = dir("var", "nimblenewt-data", "hooks");
-  const badHooks = mkRepo("bad-hooks", `[CORE]\n\thooksPath = ${dataHooks}\n`);
+  const badHooks = mkRepo("bad-hooks", `[CORE]\n\thooksPath = ${gitPath(dataHooks)}\n`);
   await refusedWith([repo(badHooks)], guarded, /inside the controller's data directory/);
 
   // objects/info/alternates pointing into the installation is refused.
   const installObjs = dir("srv", "nimblenewt", "objects");
-  const badAlt = mkRepo("bad-alt", undefined, `${installObjs}\n`);
+  const badAlt = mkRepo("bad-alt", undefined, `${gitPath(installObjs)}\n`);
   await refusedWith([repo(badAlt)], guarded, /inside the running installation's program files/);
 
   // [include] / [includeIf] in the development repo's git config fails closed.
