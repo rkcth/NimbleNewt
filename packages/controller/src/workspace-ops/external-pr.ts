@@ -108,13 +108,39 @@ function assertExternalGrant(by: Principal, action: "external.push" | "external.
   }
 }
 
+export interface ContributionAdapter {
+  readonly pushBranch: (req: { readonly remote: string; readonly sourceBranch: string; readonly commitRef: string }) => Promise<{ readonly pushedRef: string }>;
+  readonly openPr: (req: { readonly remote: string; readonly targetBranch: string; readonly sourceBranch: string; readonly commitRef: string; readonly title: string; readonly attribution: ExternalAttribution }) => Promise<{ readonly externalUrl: string }>;
+  readonly revisePr: (req: { readonly externalUrl: string; readonly sourceBranch: string; readonly commitRef: string; readonly addressedComments: readonly string[] }) => Promise<void>;
+  readonly readStatus?: (req: { readonly externalUrl: string }) => Promise<{ readonly branchProtectionPassed: boolean; readonly ciPassed: boolean; readonly missingChecks: readonly string[] }>;
+  readonly mergePr: (req: { readonly externalUrl: string; readonly expectedCommitRef: string }) => Promise<void>;
+}
+
+export interface ExternalPrOptions extends RunnerOptions {
+  /** Pluggable contribution adapter (push, open/revise/merge PR, read review & CI status). */
+  readonly adapter?: ContributionAdapter;
+  /** Pre-submission automated diff check (blocks unrelated files, NimbleNewt state, ignore-rule edits, secrets). */
+  readonly verifyDiff?: (req: { readonly projectId: string; readonly taskId: string; readonly commitRef: string }) => Promise<{ readonly ok: boolean; readonly reason?: string }>;
+  /** Effect-ledger / activity recorder for every external push, PR open/revise, and merge. */
+  readonly onEffect?: (entry: { readonly commandId: string; readonly taskId: string; readonly prId: string; readonly effect: ExternalEffectEntry }) => Promise<void>;
+}
+
 export class ExternalPrService {
   readonly #runner: CommandRunner;
+  readonly #options: ExternalPrOptions;
 
-  private constructor(runner: CommandRunner) { this.#runner = runner; }
+  private constructor(runner: CommandRunner, options: ExternalPrOptions) {
+    this.#runner = runner;
+    this.#options = options;
+  }
 
-  static withEpoch(storage: ControllerStorage, epoch: number, options: RunnerOptions = {}): ExternalPrService {
-    return new ExternalPrService(new CommandRunner(storage, epoch, options));
+  static withEpoch(storage: ControllerStorage, epoch: number, options: ExternalPrOptions = {}): ExternalPrService {
+    return new ExternalPrService(new CommandRunner(storage, epoch, options), options);
+  }
+
+  async #recordEffect(taskId: string, prId: string, effect: ExternalEffectEntry): Promise<void> {
+    if (this.#options.onEffect === undefined) return;
+    try { await this.#options.onEffect({ commandId: `epr-eff:${effect.effectId}`, taskId, prId, effect }); } catch { /* best-effort observer */ }
   }
 
   /** Opens an external pull request after an explicit push + PR grant check, recording both as effect-ledger entries. */
@@ -149,16 +175,32 @@ export class ExternalPrService {
     const title = plain(command.title, "title", 240);
     const signOffRequired = command.signOffRequired === true;
     const attribution = checkAttribution(command.attribution, signOffRequired);
-    const externalUrl = command.externalUrl === undefined ? undefined : plain(command.externalUrl, "externalUrl", 400);
+    let externalUrl = command.externalUrl === undefined ? undefined : plain(command.externalUrl, "externalUrl", 400);
+    if (this.#options.verifyDiff !== undefined) {
+      const checked = await this.#options.verifyDiff({ projectId, taskId, commitRef });
+      if (!checked.ok) {
+        throw new DomainError("invalid_command", checked.reason ?? "automated diff check blocked external push/PR", { field: "commitRef" });
+      }
+    }
+    if (this.#options.adapter !== undefined) {
+      await this.#options.adapter.pushBranch({ remote, sourceBranch, commitRef });
+      const opened = await this.#options.adapter.openPr({ remote, targetBranch, sourceBranch, commitRef, title, attribution });
+      externalUrl = opened.externalUrl;
+    }
     const scoped = scopedCommandId(by.id, command.commandId);
     const id = derivedId("epr", scoped);
     const pushEffectId = derivedId("eff", `${scoped}\0push`);
     const prEffectId = derivedId("eff", `${scoped}\0pr.open`);
+    let createdEffects: ExternalEffectEntry[] = [];
 
     const result = await this.#runner.command("external.pr.open", { commandId: scoped, actor: by.id }, async () => ({
       payload: clean({ projectId, taskId, remote, targetBranch, sourceBranch, commitRef, title, signOffRequired }),
       build: async () => {
         const now = this.#runner.now();
+        createdEffects = [
+          { effectId: pushEffectId, operation: "push", remote, branch: sourceBranch, commitRef, at: now, by: by.id },
+          { effectId: prEffectId, operation: "pr.open", remote, branch: targetBranch, commitRef, at: now, by: by.id, ...(externalUrl === undefined ? {} : { externalRef: externalUrl }) },
+        ];
         const body: ExternalPrBody = {
           projectId,
           taskId,
@@ -171,10 +213,7 @@ export class ExternalPrService {
           status: "open",
           currentCommitRef: commitRef,
           revisions: [{ round: 1, commitRef, at: now, by: by.id }],
-          effects: [
-            { effectId: pushEffectId, operation: "push", remote, branch: sourceBranch, commitRef, at: now, by: by.id },
-            { effectId: prEffectId, operation: "pr.open", remote, branch: targetBranch, commitRef, at: now, by: by.id, ...(externalUrl === undefined ? {} : { externalRef: externalUrl }) },
-          ],
+          effects: createdEffects,
           ...(externalUrl === undefined ? {} : { externalUrl }),
         };
         return {
@@ -185,6 +224,9 @@ export class ExternalPrService {
         };
       },
     }));
+    if (!result.replayed) {
+      for (const eff of createdEffects) await this.#recordEffect(taskId, id, eff);
+    }
     return { id, effectIds: [pushEffectId, prEffectId], revision: result.revision };
   }
 

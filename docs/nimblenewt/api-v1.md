@@ -1767,6 +1767,26 @@ Arguments:
 
 Result: `{ item }`.
 
+#### `external.pr.get`
+
+Reads one external pull request record (card P05).
+
+Arguments:
+
+- `prId`: epr-...
+
+Result: `{ item }`.
+
+#### `external.changeset.get`
+
+Reads one multi-repository change set (card P05).
+
+Arguments:
+
+- `changesetId`: xcs-...
+
+Result: `{ item }`.
+
 #### `backup.config.status`
 
 Owner only: the whole backup configuration in plain words: the schedule (how often, the hour, how often a backup is test-restored), the retention rules (daily and weekly counts and the age limit in days, said in `rules.text` with which one decides when they disagree), the main backups folder and every extra target (a folder, another disk or an off-machine store) with whether it can be reached now, how many backups it holds, its last copy, its last problem, its last test and how long a backup stays on it, the last test restore, and any purge that is not finished on a target. The counts and the age limit are changed with retention.settings.set (backupDaily, backupWeekly, backupMaxAgeDays); the schedule with backup.config.set; targets with backup.target.add, backup.target.test and backup.target.remove.
@@ -6359,6 +6379,89 @@ Arguments:
 - `expectedSnapshotRef`: 40-hex commit SHA
 
 Result: `{ id, promotedRef, revision }`.
+
+#### `external.pr.open`
+
+Opens an external pull request after separate external.push and external.pr grant checks, recording both as effect-ledger entries with attribution (card P05).
+
+Arguments:
+
+- `commandId`: required
+- `projectId`: proj-...
+- `taskId`: task-...
+- `remote`: remote name
+- `targetBranch`: branch
+- `sourceBranch`: branch
+- `commitRef`: 40-hex commit SHA
+- `title`: words
+- `attribution`: { authorName, authorEmail, coAuthors?, signedOffBy? }
+- `signOffRequired` (optional): true or false
+- `externalUrl` (optional): PR URL
+- `sourceOperation` (optional): explicit-pr or main-landing (refused)
+
+Result: `{ id, effectIds, revision }`.
+
+#### `external.pr.revise`
+
+Records a review-driven revision pushed to an open external pull request (card P05).
+
+Arguments:
+
+- `commandId`: required
+- `prId`: epr-...
+- `expectedRevision`: its revision
+- `commitRef`: 40-hex commit SHA
+- `addressedComments`: list of review comment references
+- `note` (optional): words
+
+Result: `{ round, effectId, revision }`.
+
+#### `external.pr.merge`
+
+Records a merge of an external pull request; requires external.merge grant and passing branch protection and CI (owner approval never bypasses them; card P05).
+
+Arguments:
+
+- `commandId`: required
+- `prId`: epr-...
+- `expectedRevision`: its revision
+- `expectedCommitRef`: 40-hex commit SHA
+- `branchProtectionPassed`: true
+- `ciPassed`: true
+- `missingChecks` (optional): list
+
+Result: `{ effectId, revision }`.
+
+#### `external.changeset.create`
+
+Creates a non-atomic multi-repository change set with explicit review order (card P05).
+
+Arguments:
+
+- `commandId`: required
+- `projectId`: proj-...
+- `taskId`: task-...
+- `title`: words
+- `steps`: list of { repoId, remote, targetBranch, order }
+
+Result: `{ id, reviewOrder, revision }`.
+
+#### `external.changeset.step`
+
+Records progress for one repository in a multi-repository change set, preserving partial completion for resumption (card P05).
+
+Arguments:
+
+- `commandId`: required
+- `changesetId`: xcs-...
+- `expectedRevision`: its revision
+- `repoId`: repository ID
+- `status`: pending, in_progress, completed or failed
+- `prId` (optional): epr-...
+- `commitRef` (optional): 40-hex commit SHA
+- `error` (optional): words
+
+Result: `{ state, revision }`.
 
 #### `backup.now`
 
