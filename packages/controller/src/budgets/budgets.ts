@@ -46,7 +46,7 @@ interface TreeBody { /** Set by the owner closing the budget: no further reserva
 export interface CacheUsage { readonly backend: string; readonly route: string; readonly cachedTokens: number; readonly computedTokens: number; readonly writtenTokens: number }
 export interface CacheTotals { readonly cachedTokens: number; readonly computedTokens: number; readonly writtenTokens: number; readonly calls: number }
 
-export type Activity = "model-call" | "background-job" | "meeting" | "supervision" | "review" | "stop-cleanup";
+export type Activity = "model-call" | "background-job" | "meeting" | "supervision" | "review" | "stop-cleanup" | "reflection" | "experiment" | "monitoring";
 export interface UsageEntry {
   readonly taskId?: string;
   readonly projectId?: string;
