@@ -94,3 +94,26 @@ for (const backend of backends) {
     } finally { server.closeAllConnections(); await new Promise<void>((r) => server.close(() => r())); await world.close(); }
   });
 }
+
+test("H12i: WebFetch refuses a DNS-rebinding host (public on first lookup, private on second lookup)", async () => {
+  const world = await backends[0]!.open();
+  try {
+    const projects = await ProjectService.open(world.storage, { holder: "c1" });
+    const principals = PrincipalService.withEpoch(world.storage, projects.epoch);
+    const boot = await principals.bootstrapOwner({ name: "rob" });
+    const owner = await principals.authenticate(boot.token);
+    const projectId = (await projects.createProject({ commandId: "p-reb", actor: owner.id, name: "Rebind" })).id;
+    const taskId = (await projects.createTask({ commandId: "t-reb", actor: owner.id, projectId, title: "Fetch" })).id;
+    const grants = NetworkGrantService.withEpoch(world.storage, projects.epoch);
+    await grants.grant(owner, { commandId: "g-reb", taskId, host: "rebind.example.com", port: 80 } as never);
+    let calls = 0;
+    const rebindingResolve = async (): Promise<string[]> => (++calls === 1 ? [PUBLIC, "127.0.0.1"] : ["127.0.0.1"]);
+    const web = new WebFetch({ grants, resolve: rebindingResolve, dial: () => { throw new Error("must never dial a rebinding/private address"); } });
+    const ctx = { taskId, projectId, attemptId: "att-reb" };
+    // A host whose DNS answer includes or rebinds to loopback/private is refused before dialing.
+    await assert.rejects(() => web.run(ctx, { url: "http://rebind.example.com/secret" }), (e: unknown) => e instanceof NetworkRefused);
+    await assert.rejects(() => web.run(ctx, { url: "http://rebind.example.com/secret" }), (e: unknown) => e instanceof NetworkRefused);
+  } finally {
+    await world.close();
+  }
+});

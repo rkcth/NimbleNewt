@@ -10,3 +10,4 @@ export { RECOVERY_MANIFEST_EVERY_MS_DEFAULT, RecoveryWatermarkService, type Mani
 export { CONTROLLER_AUTHORITY, ControllerPromotionRefused, PROMOTION_FENCE_PREFIX, assertStartAllowed, promoteController, readControllerAuthority, type AuthorityState, type ControllerAuthority, type ControllerPromotionOptions, type ControllerPromotionResult } from "./controller.js";
 export { AuthorityCarryRefused, authorityOfRow, authoritySideOf, carryControllerAuthority, isAuthorityRow, type AuthoritySide, type CarriedAuthority } from "./carry.js";
 export { WORKERS_HOLD_KIND, WORKERS_HOLD_LIMITS, WorkersHoldGate, beginWorkersHold, parseWorkersHold, readWorkersHold, workersHoldGate, type HeldAttempt, type HeldHost, type WorkersHold } from "./hold.js";
+export { handleRecoveryHttp, hashRecoveryToken, startRecoveryEndpoint, type RecoveryEndpointHandle, type RecoveryEndpointOptions } from "./endpoint.js";
