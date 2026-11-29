@@ -172,23 +172,37 @@ test("startController wires ownCodeLaunch and K06 retention counts and exports o
     assert.ok((await call(boot.token, "owncode.enable", { projectId: devProj }, cid("sen"))).ok);
     const reqId = (await call(devTok, "owncode.request", REQ_TEXT, cid("srq"))).result.id as string;
     assert.ok((await call(boot.token, "owncode.decide", { requestId: reqId, expectedRevision: 1, decision: "approve" }, cid("sap"))).ok);
-    const propId = (await s.ownCodeLaunch.propose(dev, { commandId: cid("slp"), requestId: reqId, revisionRef: REV1, explanation: EXPLANATION })).id;
-    await s.ownCodeLaunch.review(peer, { commandId: cid("slr"), proposalId: propId, expectedRevision: 1, verdict: "approved", note: "verified" });
-    await s.ownCodeLaunch.approve(owner, { commandId: cid("sla"), proposalId: propId, expectedRevision: 2, expectedRevisionRef: REV1 });
+    // A08: non-disposable environment is refused via State API.
+    const badEnv = await call(devTok, "owncode.launch.propose", { requestId: reqId, revisionRef: REV1, explanation: EXPLANATION, environment: { agentId: devAg.id, revision: 1, disposable: false } }, cid("slp-badenv"));
+    assert.equal(badEnv.ok, false);
+    assert.match(badEnv.error.message, /disposable environment/);
+    const propRes = await call(devTok, "owncode.launch.propose", { requestId: reqId, revisionRef: REV1, explanation: EXPLANATION }, cid("slp"));
+    assert.ok(propRes.ok, JSON.stringify(propRes));
+    const propId = propRes.result.id as string;
+    // C09: owner asks a question and proposer answers via State API; activity record is written.
+    const askRes = await call(boot.token, "owncode.launch.ask", { proposalId: propId, expectedRevision: 1, question: "Were Windows tests run?" }, cid("sask"));
+    assert.ok(askRes.ok, JSON.stringify(askRes));
+    const ansRes = await call(devTok, "owncode.launch.answer", { proposalId: propId, expectedRevision: 2, questionId: askRes.result.questionId, answer: "Yes, 23/23 Exhaustive CI passed." }, cid("sans"));
+    assert.ok(ansRes.ok, JSON.stringify(ansRes));
+    const gotApi = await call(boot.token, "owncode.launch.get", { proposalId: propId });
+    assert.equal(gotApi.result.item.questions.length, 1);
+    assert.match(gotApi.result.item.questions[0].answer, /23\/23/);
+    await s.ownCodeLaunch.review(peer, { commandId: cid("slr"), proposalId: propId, expectedRevision: 3, verdict: "approved", note: "verified" });
+    await s.ownCodeLaunch.approve(owner, { commandId: cid("sla"), proposalId: propId, expectedRevision: 4, expectedRevisionRef: REV1 });
     assert.equal((await s.ownCodeLaunch.verifyApproval(propId, REV1)).valid, true);
     // Owner-only installation recording and reversible rollback (card B06 + K02 + X02):
     const PREV = "0".repeat(40);
-    await refuses("forbidden", () => s.ownCodeLaunch.recordInstall(dev, { commandId: cid("sli-ag"), proposalId: propId, expectedRevision: 3, currentRevisionRef: REV1, previousRevisionRef: PREV }), /only the owner/);
-    await refuses("invalid_command", () => s.ownCodeLaunch.recordInstall(owner, { commandId: cid("sli-drift"), proposalId: propId, expectedRevision: 3, currentRevisionRef: REV2, previousRevisionRef: PREV }), /code changed/);
-    await refuses("invalid_command", () => s.ownCodeLaunch.recordInstall(owner, { commandId: cid("sli-same"), proposalId: propId, expectedRevision: 3, currentRevisionRef: REV1, previousRevisionRef: REV1 }), /must differ/);
-    const inst = await s.ownCodeLaunch.recordInstall(owner, { commandId: cid("sli-ok"), proposalId: propId, expectedRevision: 3, currentRevisionRef: REV1, previousRevisionRef: PREV, note: "Switched release" });
+    await refuses("forbidden", () => s.ownCodeLaunch.recordInstall(dev, { commandId: cid("sli-ag"), proposalId: propId, expectedRevision: 5, currentRevisionRef: REV1, previousRevisionRef: PREV }), /only the owner/);
+    await refuses("invalid_command", () => s.ownCodeLaunch.recordInstall(owner, { commandId: cid("sli-drift"), proposalId: propId, expectedRevision: 5, currentRevisionRef: REV2, previousRevisionRef: PREV }), /code changed/);
+    await refuses("invalid_command", () => s.ownCodeLaunch.recordInstall(owner, { commandId: cid("sli-same"), proposalId: propId, expectedRevision: 5, currentRevisionRef: REV1, previousRevisionRef: REV1 }), /must differ/);
+    const inst = await s.ownCodeLaunch.recordInstall(owner, { commandId: cid("sli-ok"), proposalId: propId, expectedRevision: 5, currentRevisionRef: REV1, previousRevisionRef: PREV, note: "Switched release" });
     assert.equal(inst.previousRevisionRef, PREV);
     const afterInstall = await s.ownCodeLaunch.get(owner, propId);
     assert.equal(afterInstall?.status, "installed");
     assert.equal(afterInstall?.installation?.previousRevisionRef, PREV);
-    await refuses("forbidden", () => s.ownCodeLaunch.recordRollback(dev, { commandId: cid("slrb-ag"), proposalId: propId, expectedRevision: 4, expectedPreviousRevisionRef: PREV }), /only the owner/);
-    await refuses("stale_revision", () => s.ownCodeLaunch.recordRollback(owner, { commandId: cid("slrb-bad"), proposalId: propId, expectedRevision: 4, expectedPreviousRevisionRef: REV2 }), /recorded previous revision/);
-    const rb = await s.ownCodeLaunch.recordRollback(owner, { commandId: cid("slrb-ok"), proposalId: propId, expectedRevision: 4, expectedPreviousRevisionRef: PREV, note: "Reverted to prior release" });
+    await refuses("forbidden", () => s.ownCodeLaunch.recordRollback(dev, { commandId: cid("slrb-ag"), proposalId: propId, expectedRevision: 6, expectedPreviousRevisionRef: PREV }), /only the owner/);
+    await refuses("stale_revision", () => s.ownCodeLaunch.recordRollback(owner, { commandId: cid("slrb-bad"), proposalId: propId, expectedRevision: 6, expectedPreviousRevisionRef: REV2 }), /recorded previous revision/);
+    const rb = await s.ownCodeLaunch.recordRollback(owner, { commandId: cid("slrb-ok"), proposalId: propId, expectedRevision: 6, expectedPreviousRevisionRef: PREV, note: "Reverted to prior release" });
     assert.equal(rb.restoredRevisionRef, PREV);
     const afterRb = await s.ownCodeLaunch.get(owner, propId);
     assert.equal(afterRb?.status, "rolled_back");

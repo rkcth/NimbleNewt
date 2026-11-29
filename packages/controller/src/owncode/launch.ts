@@ -58,6 +58,29 @@ export interface LaunchReview {
   readonly note: string;
 }
 
+export interface LaunchQuestion {
+  readonly id: string;
+  readonly askedBy: string;
+  readonly askedAt: string;
+  readonly question: string;
+  readonly answeredBy?: string;
+  readonly answeredAt?: string;
+  readonly answer?: string;
+}
+
+export interface LaunchEnvironmentRef {
+  readonly agentId: string;
+  readonly revision: number;
+  readonly disposable: true;
+}
+
+export interface OwnCodeLaunchOptions extends RunnerOptions {
+  /** Card B06 + A08: verifies that a candidate ran in a disposable environment revision before launch approval. */
+  readonly verifyDisposableEnvironment?: (by: Principal, env: LaunchEnvironmentRef) => Promise<void>;
+  /** Card B06 + C09: best-effort activity hook recording launch proposal transitions on the task's activity record. */
+  readonly onActivity?: (event: { readonly commandId: string; readonly taskId: string; readonly proposalId: string; readonly stage: string; readonly summary: string }) => Promise<void>;
+}
+
 export interface LaunchProposalBody {
   readonly requestId: string;
   readonly projectId: string;
@@ -66,6 +89,7 @@ export interface LaunchProposalBody {
   readonly proposedBy: string;
   readonly explanation: LaunchExplanation;
   readonly explanationDigest: string;
+  readonly environment?: LaunchEnvironmentRef;
   readonly replacesProposalId?: string;
   readonly status: LaunchStatus;
   readonly review?: LaunchReview;
@@ -74,6 +98,7 @@ export interface LaunchProposalBody {
   readonly approvedRevisionRef?: string;
   readonly decisionNote?: string;
   readonly installation?: LaunchInstallation;
+  readonly questions?: readonly LaunchQuestion[];
   readonly history: readonly { readonly at: string; readonly by: string; readonly to: LaunchStatus; readonly note?: string }[];
 }
 
@@ -115,26 +140,52 @@ function agentIdFromPrincipal(principalId: string): string | undefined {
 
 export class OwnCodeLaunchService {
   readonly #runner: CommandRunner;
+  readonly #options: OwnCodeLaunchOptions;
 
-  private constructor(runner: CommandRunner) { this.#runner = runner; }
+  private constructor(runner: CommandRunner, options: OwnCodeLaunchOptions) {
+    this.#runner = runner;
+    this.#options = options;
+  }
 
-  static withEpoch(storage: ControllerStorage, epoch: number, options: RunnerOptions = {}): OwnCodeLaunchService {
-    return new OwnCodeLaunchService(new CommandRunner(storage, epoch, options));
+  static withEpoch(storage: ControllerStorage, epoch: number, options: OwnCodeLaunchOptions = {}): OwnCodeLaunchService {
+    return new OwnCodeLaunchService(new CommandRunner(storage, epoch, options), options);
+  }
+
+  async #tell(commandId: string, taskId: string, proposalId: string, stage: string, summary: string): Promise<void> {
+    if (this.#options.onActivity === undefined) return;
+    try { await this.#options.onActivity({ commandId, taskId, proposalId, stage, summary }); } catch { /* activity hook never undoes a transition */ }
   }
 
   /** Submits an immutable launch proposal for an approved own-code request and exact code revision. */
-  async propose(by: Principal, command: NoActor & { requestId: string; revisionRef: string; explanation: LaunchExplanation; replacesProposalId?: string }): Promise<{ id: string; replayed: boolean }> {
-    onlyKnown(command, ["commandId", "requestId", "revisionRef", "explanation", "replacesProposalId"]);
+  async propose(by: Principal, command: NoActor & { requestId: string; revisionRef: string; explanation: LaunchExplanation; environment?: { agentId: string; revision: number; disposable: boolean }; replacesProposalId?: string }): Promise<{ id: string; replayed: boolean }> {
+    onlyKnown(command, ["commandId", "requestId", "revisionRef", "explanation", "environment", "replacesProposalId"]);
     if (by.kind !== "agent" && by.kind !== "owner") throw new DomainError("forbidden", `${by.id} may not submit a launch proposal`);
     const requestId = typeof command.requestId === "string" && REQUEST_ID.test(command.requestId) ? command.requestId : invalid("requestId", "is not an own-code request ID");
     const revisionRef = typeof command.revisionRef === "string" && REVISION_REF.test(command.revisionRef) ? command.revisionRef : invalid("revisionRef", "must be a 40-character lower-case hex commit revision");
     const explanation = checkExplanation(command.explanation);
+    let environment: LaunchEnvironmentRef | undefined;
+    if (command.environment !== undefined) {
+      const raw = command.environment as unknown;
+      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) invalid("environment", "must be an object");
+      const r = raw as Record<string, unknown>;
+      onlyKnown(r, ["agentId", "revision", "disposable"]);
+      if (r["disposable"] !== true) throw new DomainError("invalid_command", "environment.disposable: candidates must run only in a disposable environment (A08) until approved", { field: "environment.disposable" });
+      environment = {
+        agentId: plain(r["agentId"], "environment.agentId", 120),
+        revision: whole(r["revision"], "environment.revision", 1, 1_000_000),
+        disposable: true,
+      };
+      if (this.#options.verifyDisposableEnvironment !== undefined) {
+        await this.#options.verifyDisposableEnvironment(by, environment);
+      }
+    }
     const replacesProposalId = command.replacesProposalId === undefined ? undefined : (typeof command.replacesProposalId === "string" && LAUNCH_ID.test(command.replacesProposalId) ? command.replacesProposalId : invalid("replacesProposalId", "is not a launch proposal ID"));
     const explanationDigest = explanationDigestOf(explanation);
     const scoped = scopedCommandId(by.id, command.commandId);
     const id = derivedId("ocl", scoped);
+    let taskIdForActivity = "";
     const result = await this.#retrying(() => this.#runner.command("owncode.launch.propose", { commandId: scoped, actor: by.id }, async () => ({
-      payload: clean({ requestId, revisionRef, explanationDigest, replacesProposalId }),
+      payload: clean({ requestId, revisionRef, explanationDigest, environment, replacesProposalId }),
       build: async () => {
         const settings = await this.#settings();
         if (!settings.enabled || settings.projectId === undefined) throw new DomainError("invalid_command", OWNCODE_OFF);
@@ -143,6 +194,7 @@ export class OwnCodeLaunchService {
         if (req === undefined || req.status !== "approved" || req.projectId !== settings.projectId || typeof req.taskId !== "string" || req.taskId === "") {
           throw new DomainError("invalid_command", `own-code request ${requestId} is not an approved request in the development project`, { field: "requestId" });
         }
+        taskIdForActivity = req.taskId;
         if (replacesProposalId !== undefined) {
           const prev = (await this.#runner.get(LAUNCH_KIND, replacesProposalId))?.body as unknown as LaunchProposalBody | undefined;
           if (prev === undefined || prev.requestId !== requestId) throw new DomainError("not_found", `launch proposal ${replacesProposalId} was not found for request ${requestId}`);
@@ -155,7 +207,9 @@ export class OwnCodeLaunchService {
         const now = this.#runner.now();
         const body: LaunchProposalBody = {
           requestId, projectId: req.projectId, taskId: req.taskId, revisionRef, proposedBy: by.id,
-          explanation, explanationDigest, ...(replacesProposalId === undefined ? {} : { replacesProposalId }),
+          explanation, explanationDigest,
+          ...(environment === undefined ? {} : { environment }),
+          ...(replacesProposalId === undefined ? {} : { replacesProposalId }),
           status: "submitted", history: [{ at: now, by: by.id, to: "submitted" }],
         };
         const ref: AggregateRef = { kind: LAUNCH_KIND, id };
@@ -166,6 +220,9 @@ export class OwnCodeLaunchService {
         };
       },
     })));
+    if (!result.replayed && taskIdForActivity !== "") {
+      await this.#tell(`ocl-act:${id}:propose`, taskIdForActivity, id, "submitted", `${by.id} submitted launch proposal ${id} for revision ${revisionRef.slice(0, 12)}.`);
+    }
     return { id: result.id, replayed: result.replayed };
   }
 
@@ -406,6 +463,90 @@ export class OwnCodeLaunchService {
       },
     })));
     return { revision: result.revision, restoredRevisionRef: expectedPrev };
+  }
+
+  /** Owner asks a clarifying question about a launch proposal (card B06 + C09). */
+  async askQuestion(
+    owner: Principal,
+    command: NoActor & { proposalId: string; expectedRevision: number; question: string },
+  ): Promise<{ questionId: string; revision: number }> {
+    onlyKnown(command, ["commandId", "proposalId", "expectedRevision", "question"]);
+    if (owner.kind !== "owner") throw new DomainError("forbidden", "only the owner may ask questions on a launch proposal");
+    const id = this.#id(command.proposalId);
+    const expected = checkRevision(command.expectedRevision);
+    const question = plain(command.question, "question", LAUNCH_LIMITS.note);
+    const scoped = scopedCommandId(owner.id, command.commandId);
+    const questionId = derivedId("inq", scoped);
+    let taskIdForActivity = "";
+    const result = await this.#retrying(() => this.#runner.command("owncode.launch.ask", { commandId: scoped, actor: owner.id }, async () => ({
+      payload: { proposalId: id, expectedRevision: expected, questionId, question },
+      build: async () => {
+        const got = await this.#get(id);
+        if (got === undefined) throw new DomainError("not_found", `launch proposal ${id} was not found`);
+        if (got.found.revision !== expected) throw new DomainError("stale_revision", `launch proposal ${id} is at revision ${got.found.revision}, not ${expected}`, { currentRevision: got.found.revision });
+        const b = got.body;
+        taskIdForActivity = b.taskId;
+        const existing = b.questions ?? [];
+        if (existing.length >= 25) throw new DomainError("invalid_command", "at most 25 questions per launch proposal");
+        const now = this.#runner.now();
+        const next: LaunchProposalBody = {
+          ...b,
+          questions: [...existing, { id: questionId, askedBy: owner.id, askedAt: now, question }],
+        };
+        return {
+          ref: { kind: LAUNCH_KIND, id },
+          creates: false,
+          changes: [{ type: "update", ref: { kind: LAUNCH_KIND, id }, expectedRevision: got.found.revision, body: clean(next) }],
+          detail: { questionId },
+        };
+      },
+    })));
+    if (!result.replayed && taskIdForActivity !== "") {
+      await this.#tell(`ocl-act:${id}:ask:${questionId}`, taskIdForActivity, id, "question", `${owner.id} asked a question on launch proposal ${id}.`);
+    }
+    return { questionId, revision: result.revision };
+  }
+
+  /** Proposer, reviewer, or owner answers a question asked on a launch proposal (card B06 + C09). */
+  async answerQuestion(
+    by: Principal,
+    command: NoActor & { proposalId: string; expectedRevision: number; questionId: string; answer: string },
+  ): Promise<{ revision: number }> {
+    onlyKnown(command, ["commandId", "proposalId", "expectedRevision", "questionId", "answer"]);
+    const id = this.#id(command.proposalId);
+    const expected = checkRevision(command.expectedRevision);
+    const questionId = plain(command.questionId, "questionId", 60);
+    const answer = plain(command.answer, "answer", LAUNCH_LIMITS.field);
+    let taskIdForActivity = "";
+    const result = await this.#retrying(() => this.#runner.command("owncode.launch.answer", { commandId: scopedCommandId(by.id, command.commandId), actor: by.id }, async () => ({
+      payload: { proposalId: id, expectedRevision: expected, questionId, answer },
+      build: async () => {
+        const got = await this.#get(id);
+        if (got === undefined) throw new DomainError("not_found", `launch proposal ${id} was not found`);
+        const b = got.body;
+        if (by.kind !== "owner" && by.id !== b.proposedBy && by.id !== b.review?.by) {
+          throw new DomainError("forbidden", `${by.id} may not answer questions on launch proposal ${id}`);
+        }
+        if (got.found.revision !== expected) throw new DomainError("stale_revision", `launch proposal ${id} is at revision ${got.found.revision}, not ${expected}`, { currentRevision: got.found.revision });
+        taskIdForActivity = b.taskId;
+        const existing = b.questions ?? [];
+        const idx = existing.findIndex((q) => q.id === questionId);
+        if (idx === -1) throw new DomainError("not_found", `question ${questionId} was not found on launch proposal ${id}`);
+        const now = this.#runner.now();
+        const questions = existing.map((q, i) => (i === idx ? { ...q, answeredBy: by.id, answeredAt: now, answer } : q));
+        const next: LaunchProposalBody = { ...b, questions };
+        return {
+          ref: { kind: LAUNCH_KIND, id },
+          creates: false,
+          changes: [{ type: "update", ref: { kind: LAUNCH_KIND, id }, expectedRevision: got.found.revision, body: clean(next) }],
+          detail: { questionId },
+        };
+      },
+    })));
+    if (!result.replayed && taskIdForActivity !== "") {
+      await this.#tell(`ocl-act:${id}:answer:${questionId}`, taskIdForActivity, id, "answer", `${by.id} answered question ${questionId} on launch proposal ${id}.`);
+    }
+    return { revision: result.revision };
   }
 
   /** Reads one launch proposal (owner, proposer, reviewer, or requester of the underlying own-code request). */

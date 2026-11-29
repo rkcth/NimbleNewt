@@ -1735,6 +1735,28 @@ Arguments:
 
 Result: `{ items, next?, archived? }`.
 
+#### `owncode.launch.get`
+
+Reads one own-code launch proposal (owner, proposer, reviewer, or requester).
+
+Arguments:
+
+- `proposalId`: ocl-...
+
+Result: `{ item }`.
+
+#### `owncode.launch.list`
+
+Lists own-code launch proposals, oldest first, paged (owner sees all; an agent sees its own).
+
+Arguments:
+
+- `status` (optional): submitted, reviewed, approved, installed, rolled_back, rejected or withdrawn
+- `afterId` (optional): page cursor
+- `limit` (optional): 1 to 100 (default 20)
+
+Result: `{ items, next?, archived? }`.
+
 #### `backup.config.status`
 
 Owner only: the whole backup configuration in plain words: the schedule (how often, the hour, how often a backup is test-restored), the retention rules (daily and weekly counts and the age limit in days, said in `rules.text` with which one decides when they disagree), the main backups folder and every extra target (a folder, another disk or an off-machine store) with whether it can be reached now, how many backups it holds, its last copy, its last problem, its last test and how long a backup stays on it, the last test restore, and any purge that is not finished on a target. The counts and the age limit are changed with retention.settings.set (backupDaily, backupWeekly, backupMaxAgeDays); the schedule with backup.config.set; targets with backup.target.add, backup.target.test and backup.target.remove.
@@ -6172,6 +6194,131 @@ Arguments:
 - `requestId`: ocr-...
 - `expectedRevision`: its revision
 - `reason`: words
+
+Result: `{ revision }`.
+
+#### `owncode.launch.propose`
+
+Submits an immutable launch proposal for an approved own-code request and exact 40-hex revision, with a 6-field plain-English explanation (card B06).
+
+Arguments:
+
+- `commandId`: required
+- `requestId`: ocr-...
+- `revisionRef`: 40-hex commit SHA
+- `explanation`: { problem, changes, evidence, risks, rollback, decision }
+- `environment` (optional): { agentId, revision, disposable: true }
+- `replacesProposalId` (optional): ocl-... (rejected proposal being reopened with changed explanation)
+
+Result: `{ id, replayed }`.
+
+#### `owncode.launch.review`
+
+Records an independent review of a submitted own-code launch proposal (refuses self-review, requester review, and supervision-chain review).
+
+Arguments:
+
+- `commandId`: required
+- `proposalId`: ocl-...
+- `expectedRevision`: its revision
+- `verdict`: approved or changes_requested
+- `note`: words
+
+Result: `{ revision, status }`.
+
+#### `owncode.launch.approve`
+
+Owner only: approves an independently reviewed own-code launch proposal bound to its exact revisionRef.
+
+Arguments:
+
+- `commandId`: required
+- `proposalId`: ocl-...
+- `expectedRevision`: its revision
+- `expectedRevisionRef`: 40-hex commit SHA
+- `note` (optional): words
+
+Result: `{ revision }`.
+
+#### `owncode.launch.reject`
+
+Owner only: rejects a submitted or reviewed own-code launch proposal (may be reopened with a changed explanation).
+
+Arguments:
+
+- `commandId`: required
+- `proposalId`: ocl-...
+- `expectedRevision`: its revision
+- `reason`: words
+
+Result: `{ revision }`.
+
+#### `owncode.launch.withdraw`
+
+Withdraws an open own-code launch proposal (owner any open proposal; proposer before approval).
+
+Arguments:
+
+- `commandId`: required
+- `proposalId`: ocl-...
+- `expectedRevision`: its revision
+- `reason`: words
+
+Result: `{ revision }`.
+
+#### `owncode.launch.install`
+
+Owner only: records installation of an approved own-code launch proposal with its previous revision for rollback (card B06 + K02 + X02).
+
+Arguments:
+
+- `commandId`: required
+- `proposalId`: ocl-...
+- `expectedRevision`: its revision
+- `currentRevisionRef`: 40-hex commit SHA
+- `previousRevisionRef`: 40-hex prior SHA
+- `note` (optional): words
+
+Result: `{ revision, previousRevisionRef }`.
+
+#### `owncode.launch.rollback`
+
+Owner only: records rollback of an installed own-code launch proposal to its recorded previous revision (card B06 + K02).
+
+Arguments:
+
+- `commandId`: required
+- `proposalId`: ocl-...
+- `expectedRevision`: its revision
+- `expectedPreviousRevisionRef`: 40-hex prior SHA
+- `note` (optional): words
+
+Result: `{ revision, restoredRevisionRef }`.
+
+#### `owncode.launch.ask`
+
+Owner only: asks a clarifying question on an own-code launch proposal (card B06 + C09).
+
+Arguments:
+
+- `commandId`: required
+- `proposalId`: ocl-...
+- `expectedRevision`: its revision
+- `question`: words
+
+Result: `{ questionId, revision }`.
+
+#### `owncode.launch.answer`
+
+Proposer, reviewer, or owner answers a question asked on an own-code launch proposal (card B06 + C09).
+
+Arguments:
+
+- `commandId`: required
+- `proposalId`: ocl-...
+- `expectedRevision`: its revision
+- `questionId`: inq-...
+- `answer`: words
 
 Result: `{ revision }`.
 
