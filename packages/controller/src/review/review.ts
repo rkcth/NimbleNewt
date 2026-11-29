@@ -120,6 +120,10 @@ export interface ReviewOptions extends RunnerOptions {
    * Told when a reviewer (the owner included) has allowed or denied a request, for the task's activity record (card C09f): which tool, the verdict, who decided and the reason. Best effort and repeatable (the caller derives its command ID from the request and verdict); a failure never changes the verdict.
    */
   readonly onDecided?: (event: { readonly requestId: string; readonly taskId: string; readonly verdict: "allow" | "deny"; readonly decidedBy: string; readonly tool: string; readonly reason: string }) => Promise<void>;
+  /** Card B02: told when a review stalls (misses its deadline and escalates, or an approval expires before admission). Best effort. */
+  readonly onApprovalStall?: (event: { readonly requestId: string; readonly taskId: string; readonly tool: string; readonly stage: "deadline-escalated" | "expired"; readonly reason: string }) => Promise<void>;
+  /** Card B02: told when a review request repeats an action already covered by an unexpired, unused approval. Best effort. */
+  readonly onRedundantPrompt?: (event: { readonly requestId: string; readonly clearedBy: string; readonly taskId: string; readonly tool: string; readonly requester: string }) => Promise<void>;
   readonly onUsage?: (usage: { readonly commandId: string; readonly taskId: string; readonly agentId: string; readonly computeMs: number }) => Promise<void>;
 }
 
@@ -182,6 +186,8 @@ export class ReviewService {
   readonly #decisions: DecisionGuard | undefined;
   readonly #onUsage: ReviewOptions["onUsage"];
   readonly #onDecided: ReviewOptions["onDecided"];
+  readonly #onApprovalStall: ReviewOptions["onApprovalStall"];
+  readonly #onRedundantPrompt: ReviewOptions["onRedundantPrompt"];
 
   private constructor(runner: CommandRunner, options: ReviewOptions) {
     this.#runner = runner;
@@ -190,6 +196,8 @@ export class ReviewService {
     this.#decisions = options.decisions;
     this.#onUsage = options.onUsage;
     this.#onDecided = options.onDecided;
+    this.#onApprovalStall = options.onApprovalStall;
+    this.#onRedundantPrompt = options.onRedundantPrompt;
     this.#hostStaleAfterMs = options.hostStaleAfterMs ?? DEFAULT_HOST_STALE_AFTER_MS;
     if (!Number.isSafeInteger(this.#hostStaleAfterMs) || this.#hostStaleAfterMs < 1000) throw new DomainError("invalid_command", "hostStaleAfterMs: must be a whole number of at least 1000", { field: "hostStaleAfterMs" });
   }
@@ -258,7 +266,11 @@ export class ReviewService {
         };
       },
     }));
-    return { id: r.id, replayed: r.replayed, cleared: r.id !== id };
+    const cleared = r.id !== id;
+    if (cleared && !r.replayed && this.#onRedundantPrompt !== undefined) {
+      try { await this.#onRedundantPrompt({ requestId: id, clearedBy: r.id, taskId, tool: operation.name, requester: requester.id }); } catch { /* observation failure never changes the request */ }
+    }
+    return { id: r.id, replayed: r.replayed, cleared };
   }
 
   /** The reviews only the owner can decide, oldest first (up to `limit`), for the owner alone (card U11b). */
@@ -421,7 +433,13 @@ export class ReviewService {
         const policy = await this.#policy(body.binding.projectId);
         if (policy.body.mandatoryHuman.includes(body.operation.name) && !(body.decidedBy ?? "").startsWith("owner:")) throw new DomainError("review_invalid", `${body.operation.name} is now reserved for the owner; an approval by ${body.decidedBy ?? "an agent"} no longer admits it`, { field: "requestId" });
         const now = this.#runner.now();
-        if (body.expiresAt === undefined || body.expiresAt <= now) throw new DomainError("review_invalid", `the approval expired at ${body.expiresAt ?? "(no time)"}`, { field: "requestId" });
+        if (body.expiresAt === undefined || body.expiresAt <= now) {
+          const reason = `the approval expired at ${body.expiresAt ?? "(no time)"}`;
+          if (this.#onApprovalStall !== undefined) {
+            try { await this.#onApprovalStall({ requestId: id, taskId: body.binding.taskId, tool: body.operation.name, stage: "expired", reason }); } catch { /* observation failure never changes admission */ }
+          }
+          throw new DomainError("review_invalid", reason, { field: "requestId" });
+        }
         const actual = this.#binding(fresh, body.binding.taskId, body.binding.projectId, operation);
         const changed: string[] = [];
         if (actual.name !== body.binding.name) changed.push("the tool");
@@ -624,11 +642,16 @@ export class ReviewService {
         return { ref: first.ref, creates: false, changes: done.changes, detail: { projectId, moved: done.reassigned.length + done.escalated.length + done.assigned.length, noted: done.noted.length } };
       },
     }));
+    if (this.#onApprovalStall !== undefined) {
+      for (const s of done.stalled) {
+        try { await this.#onApprovalStall({ requestId: s.requestId, taskId: s.taskId, tool: s.tool, stage: "deadline-escalated", reason: "no eligible reviewer decided in time; escalated to owner" }); } catch { /* observation failure never changes the sweep */ }
+      }
+    }
     return { reassigned: done.reassigned, escalated: done.escalated, assigned: done.assigned, more: done.more };
   }
 
-  async #sweepPlan(projectId: string): Promise<{ changes: Change[]; reassigned: string[]; escalated: string[]; assigned: string[]; noted: string[]; more: boolean }> {
-    const out = { changes: [] as Change[], reassigned: [] as string[], escalated: [] as string[], assigned: [] as string[], noted: [] as string[], more: false };
+  async #sweepPlan(projectId: string): Promise<{ changes: Change[]; reassigned: string[]; escalated: string[]; assigned: string[]; noted: string[]; stalled: { requestId: string; taskId: string; tool: string }[]; more: boolean }> {
+    const out = { changes: [] as Change[], reassigned: [] as string[], escalated: [] as string[], assigned: [] as string[], noted: [] as string[], stalled: [] as { requestId: string; taskId: string; tool: string }[], more: false };
     const policy = await this.#policy(projectId);
     const now = this.#runner.now();
     let handled = 0;
@@ -678,6 +701,7 @@ export class ReviewService {
         nextRoute = { ...kept, tried, state: "escalated", deadline: minutesLater(now, policy.body.deadlineMinutes), events: addEvent(route.events, now, "escalated", "no eligible reviewer decided in time; the owner decides") };
         nextBody = { ...body, state: "owner-decision" };
         out.escalated.push(routeAggregate.id);
+        out.stalled.push({ requestId: routeAggregate.id, taskId: body.binding.taskId, tool: body.operation.name });
       } else { noted(); continue; }
       handled += 1;
       out.changes.push({ type: "update", ref: { kind: "review-route", id: routeAggregate.id }, expectedRevision: routeAggregate.revision, body: nextRoute as unknown as JsonObject });

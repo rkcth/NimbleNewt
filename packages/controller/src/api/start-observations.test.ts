@@ -177,3 +177,48 @@ test("a stall confirmed as a failure and its recovery are observed by the runnin
     assert.match(third[0].summary, /after 1 recovery step\(s\) \(nudge\)\.$/);
   } finally { await c.close(); rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 });
+
+test("redundant approval prompts and approval stalls (expired and deadline-escalated) are observed by the running controller (card B02)", async (ctx) => {
+  ctx.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-27T10:00:00.000Z") });
+  const d = mkdtempSync(join(tmpdir(), "nn-obs-rev-"));
+  const c = await startController({ storage: { kind: "sqlite", path: join(d, "c.sqlite") }, argv: [], env: {}, print: () => undefined, facts: supported, filesystem: ext4, features: [], harnesses: [PI] });
+  try {
+    const s = c.services;
+    const boot = await s.principals.bootstrapOwner({ name: "rob" });
+    const rob = await s.principals.authenticate(boot.token);
+    const call = async (token: string, op: string, args: Record<string, unknown>, commandId?: string) => (await c.api.handle(token, { v: 1, op, ...(commandId === undefined ? {} : { commandId }), args } as never)) as any;
+    const project = (await s.projects.createProject({ commandId: "p1", actor: rob.id, name: "ReviewObs" })).id;
+    const task = (await s.projects.createTask({ commandId: "t1", actor: rob.id, projectId: project, title: "Deploy check" })).id;
+    const devId = (await s.principals.enroll(rob, { commandId: "en-dev", kind: "agent", name: "dev", grants: [{ action: "task.read", project }, { action: "attempt.work", project }, { action: "review.request", project }, { action: "tool.run-script", project }] })).id;
+    const dev = await s.principals.authenticate((await s.principals.issueCredential(rob, devId)).token);
+    const op = { name: "run-script", args: { cmd: "echo ok" }, target: { kind: "task", id: task } };
+    const ctxInfo = { toolVersion: "1.0.0", authoritySource: "direct", expectedEffects: ["echo"] };
+
+    // 1. Approve request 1, then repeat the exact same request -> cleared as redundant -> records `redundant-prompt` observation.
+    const r1 = await s.reviews.request(dev, { commandId: "req-1", taskId: task, operation: op, context: ctxInfo });
+    const rev1 = (await c.storage.getAggregate({ kind: "review", id: r1.id }))!;
+    await s.reviews.decide(rob, { commandId: "dec-1", requestId: r1.id, expectedRevision: rev1.revision, verdict: "allow", reason: "ok", expiresAt: "2026-11-27T10:05:00.000Z" });
+    const r2 = await s.reviews.request(dev, { commandId: "req-2", taskId: task, operation: op, context: ctxInfo });
+    assert.equal(r2.cleared, true);
+    assert.equal(r2.id, r1.id);
+
+    // 2. Approve a separate request, advance past approval expiry, and attempt admit -> records `approval-stall` (expired).
+    const opExp = { name: "run-script", args: { cmd: "echo exp" }, target: { kind: "task", id: task } };
+    const rExp = await s.reviews.request(dev, { commandId: "req-exp", taskId: task, operation: opExp, context: ctxInfo });
+    const revExp = (await c.storage.getAggregate({ kind: "review", id: rExp.id }))!;
+    await s.reviews.decide(rob, { commandId: "dec-exp", requestId: rExp.id, expectedRevision: revExp.revision, verdict: "allow", reason: "ok", expiresAt: "2026-11-27T10:05:00.000Z" });
+    ctx.mock.timers.tick(10 * 60_000);
+    await assert.rejects(() => s.reviews.admit(dev, { commandId: "adm-exp", requestId: rExp.id, operation: opExp }), /expired/);
+
+    // 3. Submit a new request, let its review deadline pass, and sweep -> escalates and records `approval-stall` (deadline-escalated).
+    const r3 = await s.reviews.request(dev, { commandId: "req-3", taskId: task, operation: { ...op, args: { cmd: "echo 2" } }, context: ctxInfo });
+    ctx.mock.timers.tick(60 * 60_000);
+    const swept = await s.reviews.sweep(rob, { commandId: "sw-1", projectId: project });
+    assert.ok(swept.escalated.includes(r3.id));
+
+    const obs = (await call(boot.token, "observation.list", { projectId: project })).result.item.items as { kind: string; summary: string; sources: { id: string }[] }[];
+    assert.ok(obs.some((o) => o.kind === "redundant-prompt" && o.sources.some((src) => src.id === r1.id)), `expected redundant-prompt in ${JSON.stringify(obs)}`);
+    assert.ok(obs.some((o) => o.kind === "approval-stall" && o.sources.some((src) => src.id === rExp.id) && /expired/.test(o.summary)), `expected expired approval-stall in ${JSON.stringify(obs)}`);
+    assert.ok(obs.some((o) => o.kind === "approval-stall" && o.sources.some((src) => src.id === r3.id) && /deadline-escalated/.test(o.summary)), `expected deadline-escalated approval-stall in ${JSON.stringify(obs)}`);
+  } finally { await c.close(); rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
