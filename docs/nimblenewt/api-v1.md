@@ -1757,6 +1757,16 @@ Arguments:
 
 Result: `{ items, next?, archived? }`.
 
+#### `landing.promote.get`
+
+Reads one main promotion record (card P10c).
+
+Arguments:
+
+- `promotionId`: prm-...
+
+Result: `{ item }`.
+
 #### `backup.config.status`
 
 Owner only: the whole backup configuration in plain words: the schedule (how often, the hour, how often a backup is test-restored), the retention rules (daily and weekly counts and the age limit in days, said in `rules.text` with which one decides when they disagree), the main backups folder and every extra target (a folder, another disk or an off-machine store) with whether it can be reached now, how many backups it holds, its last copy, its last problem, its last test and how long a backup stays on it, the last test restore, and any purge that is not finished on a target. The counts and the age limit are changed with retention.settings.set (backupDaily, backupWeekly, backupMaxAgeDays); the schedule with backup.config.set; targets with backup.target.add, backup.target.test and backup.target.remove.
@@ -6321,6 +6331,34 @@ Arguments:
 - `answer`: words
 
 Result: `{ revision }`.
+
+#### `landing.promote`
+
+Promotes a verified integration snapshot to local main (card P10c): promotes automatically under main-automatic with a branch-scoped integration.promote grant, creates a non-blocking snapshot request under human-promotes without holding the integrator lease, respects the installation lock, and refuses upstream PRs.
+
+Arguments:
+
+- `commandId`: required
+- `projectId`: proj-...
+- `snapshotRef`: 40-hex commit SHA
+- `integrationBranch`: branch name
+- `passedChecks`: list of passed check names
+- `targetKind` (optional): local-main (default) or upstream-pr (refused)
+
+Result: `{ id, status, mode, holdsIntegratorLease, promotedRef?, revision }`.
+
+#### `landing.promote.approve`
+
+Owner only: approves a waiting human-promotes snapshot request for its exact snapshotRef (card P10c).
+
+Arguments:
+
+- `commandId`: required
+- `promotionId`: prm-...
+- `expectedRevision`: its revision
+- `expectedSnapshotRef`: 40-hex commit SHA
+
+Result: `{ id, promotedRef, revision }`.
 
 #### `backup.now`
 

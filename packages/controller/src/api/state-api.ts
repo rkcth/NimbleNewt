@@ -73,6 +73,7 @@ import type { ExperimentService } from "../experiments/experiments.js";
 import type { AdoptionService } from "../adoptions/adoptions.js";
 import type { OwnCodeService } from "../owncode/owncode.js";
 import type { OwnCodeLaunchService } from "../owncode/launch.js";
+import type { MainPromotionService } from "../landing/main-promotion.js";
 import type { MeetingRecordService } from "../meetings/record.js";
 import type { MeetingFloorService } from "../meetings/floor.js";
 import type { MeetingDeskReadService } from "../meetings/desk-reads.js";
@@ -308,6 +309,7 @@ export interface StateApiDeps {
   /** Optional agent work on NimbleNewt's own code (card B06). */
   readonly ownCode?: Pick<OwnCodeService, "settings" | "enable" | "disable" | "request" | "decide" | "withdraw" | "get" | "list">;
   readonly ownCodeLaunch?: Pick<OwnCodeLaunchService, "propose" | "review" | "approve" | "reject" | "withdraw" | "recordInstall" | "recordRollback" | "askQuestion" | "answerQuestion" | "get" | "list">;
+  readonly mainPromotion?: Pick<MainPromotionService, "promote" | "approveHumanPromotion" | "get">;
   readonly stops?: Pick<StopService, "request" | "force" | "choose" | "advance" | "get" | "sweep" | "readiness">;
   /** Durable job records and their control (cards T07, T07b). */
   readonly jobs?: Context["jobs"];
@@ -516,6 +518,7 @@ export class StateApi {
         ...(this.#deps.adoptions === undefined ? {} : { adoptions: this.#deps.adoptions }),
         ...(this.#deps.ownCode === undefined ? {} : { ownCode: this.#deps.ownCode }),
         ...(this.#deps.ownCodeLaunch === undefined ? {} : { ownCodeLaunch: this.#deps.ownCodeLaunch }),
+        ...(this.#deps.mainPromotion === undefined ? {} : { mainPromotion: this.#deps.mainPromotion }),
         ...(this.#deps.watchControl === undefined ? {} : { watchControl: this.#deps.watchControl }),
         ...(this.#deps.standups === undefined ? {} : { standups: this.#deps.standups }),
         ...(this.#deps.attendance === undefined ? {} : { attendance: this.#deps.attendance }),

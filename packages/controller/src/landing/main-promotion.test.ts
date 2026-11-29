@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { IntegrationPolicyService } from "../policy/integration-policy.js";
+import { DomainError } from "../domain/errors.js";
 import { ProjectService } from "../domain/service.js";
 import { backends, stopServer } from "../domain/testing/backends.js";
 import { PrincipalService } from "../security/principals.js";
-import { MainPromotionGate, evaluateMainPromotion } from "./main-promotion.js";
+import { MainPromotionGate, MainPromotionService, evaluateMainPromotion } from "./main-promotion.js";
 
 after(() => stopServer());
 
@@ -144,6 +145,30 @@ for (const backend of backends) {
       assert.equal(waiting.landingBlocked, false);
       const approved = await gate.evaluate({ projectId, passedChecks: ["tests"], humanApprovedBy: owner.id });
       assert.equal(approved.action, "promote");
+
+      // MainPromotionService: branch-scoped grant enforcement + non-blocking human-promotes snapshot request.
+      const svc = MainPromotionService.withEpoch(storage, epoch, policy);
+      const SHA = "a".repeat(40);
+      const agNoGrantId = (await principals.enroll(owner, { commandId: cid("ag-ng"), kind: "agent", name: "no-grant", grants: [] })).id;
+      const agNoGrant = await principals.authenticate((await principals.issueCredential(owner, agNoGrantId)).token);
+      const agBranchId = (await principals.enroll(owner, { commandId: cid("ag-bg"), kind: "agent", name: "branch-grant", grants: [{ action: "integration.promote.main", project: projectId }] })).id;
+      const agBranch = await principals.authenticate((await principals.issueCredential(owner, agBranchId)).token);
+
+      // Under human-promotes: creates awaiting_human snapshot without holding integrator lease; owner approves.
+      const req = await svc.promote(agNoGrant, { commandId: cid("hp1"), projectId, snapshotRef: SHA, integrationBranch: "integrate", passedChecks: ["tests"] });
+      assert.equal(req.status, "awaiting_human");
+      assert.equal(req.holdsIntegratorLease, false);
+      await assert.rejects(() => svc.approveHumanPromotion(agBranch, { commandId: cid("hpa-ag"), promotionId: req.id, expectedRevision: 1, expectedSnapshotRef: SHA }), (e: unknown) => e instanceof DomainError && e.code === "forbidden");
+      const doneHuman = await svc.approveHumanPromotion(owner, { commandId: cid("hpa-own"), promotionId: req.id, expectedRevision: 1, expectedSnapshotRef: SHA });
+      assert.equal(doneHuman.promotedRef, SHA);
+
+      // Under main-automatic: requires branch-scoped integration.promote grant; promotes automatically with no human step.
+      await policy.set(owner, { commandId: cid("s3"), projectId, landing: "main-automatic", expectedRevision: 3 });
+      await assert.rejects(() => svc.promote(agNoGrant, { commandId: cid("ma-no"), projectId, snapshotRef: SHA, integrationBranch: "integrate", passedChecks: ["tests"] }), (e: unknown) => e instanceof DomainError && e.code === "forbidden");
+      const doneAuto = await svc.promote(agBranch, { commandId: cid("ma-ok"), projectId, snapshotRef: SHA, integrationBranch: "integrate", passedChecks: ["tests"] });
+      assert.equal(doneAuto.status, "promoted");
+      assert.equal(doneAuto.mode, "automatic");
+      assert.equal(doneAuto.holdsIntegratorLease, false);
     } finally {
       await world.close();
     }
