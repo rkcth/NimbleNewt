@@ -93,7 +93,7 @@ Suspend must settle or explicitly track in-flight operations before declaring re
 
 ## Roadmap
 
-NimbleNewt is built in 22 major parts. Open a part to see its cards, what each needs and how far each is. Within a part, cards are listed in dependency order, and each shows its phase ("P7" is the seventh step of the longest dependency chain): a card needs only cards from earlier phases, so cards in one phase can proceed in parallel. Card IDs match the [executable task plan](docs/nimblenewt/implementation-plan/task-plan.md). Progress: **321 of 367 tasks implemented**.
+NimbleNewt is built in 22 major parts. Open a part to see its cards, what each needs and how far each is. Within a part, cards are listed in dependency order, and each shows its phase ("P7" is the seventh step of the longest dependency chain): a card needs only cards from earlier phases, so cards in one phase can proceed in parallel. Card IDs match the [executable task plan](docs/nimblenewt/implementation-plan/task-plan.md). Progress: **327 of 367 tasks implemented**.
 
 > Implementation began on the owner's instruction of 2026-10-19 to begin working on the project, on the Pi-first path; N00's formal scope and budget record is still an open owner item.
 
@@ -107,7 +107,7 @@ Legend: `[x]` implemented, reviewed by a separate AI session, CI green (not a hu
 | --- | --- | --- |
 | Scope and early proofs | `▓▓▓▓▓▓▓▓▓░░░` 75% | 3 of 4 |
 | Foundation: storage, configuration and builds | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 19 of 19 |
-| Pi runtime and inference caching | `▓▓▓▓▓▓▓▓▓▓░░` 88% | 22 of 25 |
+| Pi runtime and inference caching | `▓▓▓▓▓▓▓▓▓▓▓░` 92% | 23 of 25 |
 | Projects, tasks and reliable work | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 11 of 11 |
 | Pause, suspend and resume | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 30 of 30 |
 | Security: identity, approvals and sandboxing | `▓▓▓▓▓▓▓▓▓▓░░` 86% | 19 of 22 |
@@ -118,14 +118,14 @@ Legend: `[x]` implemented, reviewed by a separate AI session, CI green (not a hu
 | Workers, dispatch and teams | `▓▓▓▓▓▓▓▓▓▓▓░` 92% | 48 of 52 |
 | Agent messaging | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 9 of 9 |
 | Health and recovery | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 6 of 6 |
-| Meetings | `▓▓▓▓▓▓▓▓▓▓░░` 87% | 28 of 32 |
+| Meetings | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 32 of 32 |
 | Tools and skills | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 19 of 19 |
 | Projects, repositories and workspaces | `▓▓▓▓▓▓▓▓░░░░` 72% | 13 of 18 |
 | Quality: deliverables, QA and defects | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 5 of 5 |
 | Balancing delivery and improvement | `░░░░░░░░░░░░` 0% | 0 of 1 |
 | Learning and improvement | `░░░░░░░░░░░░` 0% | 0 of 5 |
 | Backup, updates and operations | `▓▓▓▓▓▓▓▓▓▓░░` 83% | 15 of 18 |
-| Test campaigns and platforms | `▓▓▓░░░░░░░░░` 25% | 4 of 16 |
+| Test campaigns and platforms | `▓▓▓░░░░░░░░░` 31% | 5 of 16 |
 | Release | `▓▓░░░░░░░░░░` 16% | 1 of 6 |
 
 ### The parts in detail
@@ -170,7 +170,7 @@ The controller's transactional storage (SQLite and PostgreSQL), versioned config
 </details>
 
 <details>
-<summary><strong>Pi runtime and inference caching</strong> — ▓▓▓▓▓▓▓▓▓▓░░ 22 of 25</summary>
+<summary><strong>Pi runtime and inference caching</strong> — ▓▓▓▓▓▓▓▓▓▓▓░ 23 of 25</summary>
 
 The pinned Pi adapter, how it is upgraded, and the per-backend cache tuning that makes switching context cheap.
 
@@ -182,7 +182,7 @@ The pinned Pi adapter, how it is upgraded, and the per-backend cache tuning that
 - [x] **F08** · P14 · Declare harness capabilities and enforce per-task recovery requirements _(needs F06, S02)_
 - [x] **C06** · P26 · Implement inference-cache adapters with per-backend tuning _(needs C05)_
 - [x] **C06b** · P27 · Make Pi agent prompts cache-stable across context switches _(needs C06, F05, F06)_
-- [ ] **G10** · P27 · Benchmark native backend caching and branch markers _(needs C06)_
+- [x] **G10** · P27 · Benchmark native backend caching and branch markers _(needs C06)_
 - [x] **G09** · P30 · Prove retained-context inquiry and mid-generation interruption _(needs C05, L05, L05b)_
 - [x] **W01** · P33 · Measure how often Pi agents finish their work: a completion eval bench with a recorded baseline _(needs H12k, C06b)_
 - [x] **W01b** · P34 · Keep tool-call arguments in Pi's history valid Unicode JSON on the bench, and check the production serialiser for the same gap _(needs W01)_
@@ -482,11 +482,11 @@ Stall detection and bounded supervisor recovery.
 </details>
 
 <details>
-<summary><strong>Meetings</strong> — ▓▓▓▓▓▓▓▓▓▓░░ 28 of 32</summary>
+<summary><strong>Meetings</strong> — ▓▓▓▓▓▓▓▓▓▓▓▓ 32 of 32</summary>
 
 Scheduling, votes and decisions, stand-ups, attendance and return to work, and facilitation.
 
-- [ ] **M00** · P2 · Prototype the meeting protocol and run meeting experiments _(needs G01)_
+- [x] **M00** · P2 · Prototype the meeting protocol and run meeting experiments _(needs G01)_
 - [x] **M01** · P29 · Implement durable meeting scheduling and agendas _(needs H04, U03)_
 - [x] **M01b** · P30 · Hold meetings with real participants through the composed API _(needs M01, U03)_
 - [x] **M01c** · P30 · Wire the owner time zone and the invitation sink into the composed meetings _(needs M01)_
@@ -498,12 +498,12 @@ Scheduling, votes and decisions, stand-ups, attendance and return to work, and f
 - [x] **M02c** · P31 · Finish meeting records: appliers, shareable checks, narrator, sweep loop, chat _(needs M02b)_
 - [x] **M03b** · P31 · Compose stand-up notices, outcomes, allocation data and improvements _(needs M01, C02, U03, M02b)_
 - [x] **M04b** · P31 · Compose meeting attendance: rooms, joining, wake and return _(needs M01, L01, L05, H04, M02b)_
-- [ ] **M05** · P31 · Implement meeting facilitation and owner control _(needs M04, M02, U03, M00, A10, C01b)_
-- [ ] **M06** · P31 · Implement meeting procedure, roster, quorum and ballots _(needs M02, A02, C08, T06, M00)_
+- [x] **M05** · P31 · Implement meeting facilitation and owner control _(needs M04, M02, U03, M00, A10, C01b)_
+- [x] **M06** · P31 · Implement meeting procedure, roster, quorum and ballots _(needs M02, A02, C08, T06, M00)_
 - [x] **M02d** · P32 · Finish meeting records: other appliers, narrator, chat _(needs M02c)_
 - [x] **M03c** · P32 · Finish stand-ups: sinks, improvements, real occurrences, chat _(needs M03b)_
 - [x] **M04c** · P32 · Finish meeting attendance: sinks, dispatcher hints, chat _(needs M04b)_
-- [ ] **M05b** · P32 · Prove meeting desk reads are read-only and recorded per file _(needs M05, C01b)_
+- [x] **M05b** · P32 · Prove meeting desk reads are read-only and recorded per file _(needs M05, C01b)_
 - [x] **M02e** · P33 · Meeting records: grant, budget and ownership appliers, shareable-notes check _(needs M02d)_
 - [x] **M03d** · P33 · Finish stand-ups: sinks, real occurrences, chat _(needs M03c)_
 - [x] **M04d** · P33 · Finish meeting attendance: wake sinks, chat, stand-up link _(needs M04c)_
@@ -636,7 +636,7 @@ Backup and restore, release staging, migration recovery, maintenance windows and
 </details>
 
 <details>
-<summary><strong>Test campaigns and platforms</strong> — ▓▓▓░░░░░░░░░ 4 of 16</summary>
+<summary><strong>Test campaigns and platforms</strong> — ▓▓▓░░░░░░░░░ 5 of 16</summary>
 
 Crash, policy, isolation and partition campaigns, QA checkpoints, Windows and macOS qualification, and the typical and exhaustive test tiers.
 
@@ -646,7 +646,7 @@ Crash, policy, isolation and partition campaigns, QA checkpoints, Windows and ma
 - [x] **X09** · P34 · Implement external release-test job protocol _(needs H07, H09, F03, S06)_
 - [ ] **Y02** · P34 · QA checkpoint 2: isolation, stop and recovery _(needs G05, G06, A06, L04, H09, A03b, A08b, F04i, F04j, H06b)_
 - [x] **X09b** · P35 · Finish release testing: job delivery to the host, outer supervisor, chat wording _(needs X09)_
-- [ ] **X01** · P36 · Run integrated crash and handoff campaign _(needs S09, V02, H02, Q02, K03, G04, H12, T07, K06, L06)_
+- [x] **X01** · P36 · Run integrated crash and handoff campaign _(needs S09, V02, H02, Q02, K03, G04, H12, T07, K06, L06)_
 - [ ] **Y03** · P36 · QA checkpoint 3: first complete chat-driven workflow _(needs U07, M02, Y02, P02, P03, Q02, K03, A07d)_
 - [ ] **X10** · P40 · Run partition and remote-worker safety campaign _(needs X09, H10, K05, G08)_
 - [ ] **X03** · P42 · Run chat-only complete product workflow _(needs U05, U06, U07, M02, P03, Q03, B05, K03, C06, L05, G09, C07, U09, U09b, U11, U12, U13, M03, M05, M06, R03, R04, P04, P06, P07, Q04, U08, H13, L06)_
