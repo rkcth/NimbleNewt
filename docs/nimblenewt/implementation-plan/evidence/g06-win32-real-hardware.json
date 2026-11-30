@@ -1,0 +1,24 @@
+{
+    "schema":  "nimblenewt.g06-host/1",
+    "commit":  "7b8f12e807f6d641a6aace9dbbd996bcbf4bb0fb",
+    "os":  {
+               "caption":  "Microsoft Windows 11 Pro",
+               "version":  "10.0.26200",
+               "build":  "26200",
+               "architecture":  "64-bit"
+           },
+    "node":  "v22.20.0",
+    "checkoutVolume":  {
+                           "fileSystem":  "NTFS",
+                           "driveType":  "Fixed",
+                           "allocationUnitSize":  4096
+                       },
+    "tempVolume":  {
+                       "fileSystem":  "NTFS",
+                       "driveType":  "Fixed",
+                       "sameAsCheckout":  true
+                   },
+    "longPathsEnabled":  1,
+    "shortNames8dot3":  "unknown",
+    "checkoutCaseSensitivity":  "disabled"
+}
