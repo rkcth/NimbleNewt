@@ -1,11 +1,31 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { ArtifactService, FileBlobStore } from "../artifacts/index.js";
 import { SqliteStorage } from "../storage/index.js";
 import { assertStartAllowed, hashRecoveryToken, startRecoveryEndpoint, writeFencedRecoveryManifest } from "./index.js";
+
+function httpJson(
+  url: string,
+  opts: { method?: string; headers?: Record<string, string>; body?: string } = {},
+): Promise<{ status: number; json: () => unknown }> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(url, { method: opts.method ?? "GET", headers: opts.headers }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => {
+        const raw = Buffer.concat(chunks).toString("utf8");
+        resolve({ status: res.statusCode ?? 0, json: () => JSON.parse(raw) });
+      });
+    });
+    req.on("error", reject);
+    if (opts.body !== undefined) req.write(opts.body);
+    req.end();
+  });
+}
 
 test("K05: standalone authenticated external recovery endpoint and model-free recovery chat promote and fence old primary", async () => {
   const dir = mkdtempSync(join(tmpdir(), "nn-k05-ep-"));
@@ -29,22 +49,22 @@ test("K05: standalone authenticated external recovery endpoint and model-free re
     });
     try {
       // 1. Unauthenticated / wrong token is refused with 401.
-      const unauth = await fetch(`${ep.url}/recovery/status`);
+      const unauth = await httpJson(`${ep.url}/recovery/status`);
       assert.equal(unauth.status, 401);
-      const badTok = await fetch(`${ep.url}/recovery/status`, { headers: { authorization: "Bearer wrong-token" } });
+      const badTok = await httpJson(`${ep.url}/recovery/status`, { headers: { authorization: "Bearer wrong-token" } });
       assert.equal(badTok.status, 401);
 
       const authHeaders = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
 
       // 2. Authenticated status works without primary controller or model.
-      const stRes = await fetch(`${ep.url}/recovery/status`, { headers: authHeaders });
+      const stRes = await httpJson(`${ep.url}/recovery/status`, { headers: authHeaders });
       assert.equal(stRes.status, 200);
-      const stBody = (await stRes.json()) as { ok: boolean; epoch: number; holder: string };
+      const stBody = stRes.json() as { ok: boolean; epoch: number; holder: string };
       assert.equal(stBody.ok, true);
       assert.equal(stBody.epoch, epochA);
 
       // 3. Attempting to bypass fencing is refused with 400 (even with owner consent).
-      const bypass = await fetch(`${ep.url}/recovery/promote`, {
+      const bypass = await httpJson(`${ep.url}/recovery/promote`, {
         method: "POST",
         headers: authHeaders,
         body: JSON.stringify({ successor: "ctl-b", reason: "emergency", bypassFencing: true }),
@@ -52,22 +72,22 @@ test("K05: standalone authenticated external recovery endpoint and model-free re
       assert.equal(bypass.status, 400);
 
       // 4. Model-free recovery chat status and fenced promotion succeed.
-      const chatStatus = await fetch(`${ep.url}/recovery/chat`, {
+      const chatStatus = await httpJson(`${ep.url}/recovery/chat`, {
         method: "POST",
         headers: authHeaders,
         body: JSON.stringify({ text: "status" }),
       });
       assert.equal(chatStatus.status, 200);
-      const csBody = (await chatStatus.json()) as { ok: boolean; reply: string };
+      const csBody = chatStatus.json() as { ok: boolean; reply: string };
       assert.match(csBody.reply, /model-free/i);
 
-      const chatPromote = await fetch(`${ep.url}/recovery/chat`, {
+      const chatPromote = await httpJson(`${ep.url}/recovery/chat`, {
         method: "POST",
         headers: authHeaders,
         body: JSON.stringify({ text: "promote ctl-b primary host offline" }),
       });
       assert.equal(chatPromote.status, 200);
-      const cpBody = (await chatPromote.json()) as { ok: boolean; reply: string; result: { successor: string; fenceEpoch: number; fencedEpoch: number } };
+      const cpBody = chatPromote.json() as { ok: boolean; reply: string; result: { successor: string; fenceEpoch: number; fencedEpoch: number } };
       assert.equal(cpBody.ok, true);
       assert.equal(cpBody.result.successor, "ctl-b");
       assert.ok(cpBody.result.fenceEpoch > epochA);
