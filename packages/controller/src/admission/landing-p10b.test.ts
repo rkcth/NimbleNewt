@@ -85,4 +85,35 @@ for (const backend of backends) {
       assert.equal((await r.admission.snapshot()).queue.length, 0);
     } finally { await r.close(); }
   });
+
+  test(`${backend.name}: shared control places admit two non-landing requests when idle, and prioritize queued landing ahead of queued inquiries and reviews (card P10b)`, async () => {
+    const r = await rig();
+    try {
+      // When nothing is landing, two non-landing control requests occupy both shared control places.
+      const inq1 = await r.ask({ class: "inquiry", host: undefined as never });
+      const rev1 = await r.ask({ class: "review", host: undefined as never });
+      assert.deepEqual([inq1.state, rev1.state], ["running", "running"]);
+      // Both control places are now occupied; queue a non-landing control request (even with higher numeric priority) before a landing request.
+      const queuedInq = await r.ask({ class: "inquiry", priority: 9, host: undefined as never });
+      const queuedRev = await r.ask({ class: "review", priority: 8, host: undefined as never });
+      const queuedLanding = await r.landing({ project: "proj-a", priority: 5 });
+      assert.deepEqual([queuedInq.state, queuedRev.state, queuedLanding.state], ["waiting", "waiting", "waiting"]);
+      // Landing is ordered ahead of the queued inquiry and review.
+      const wLand = await r.admission.where(queuedLanding.id);
+      const wInq = await r.admission.where(queuedInq.id);
+      const wRev = await r.admission.where(queuedRev.id);
+      assert.equal(wLand.state === "waiting" ? wLand.position : wLand.state, 1);
+      assert.equal(wInq.state === "waiting" ? wInq.position : wInq.state, 2);
+      assert.equal(wRev.state === "waiting" ? wRev.position : wRev.state, 3);
+      // As soon as one control place frees up, the landing request is admitted ahead of the queued non-landing control requests.
+      await r.admission.release({ commandId: cid("rel"), actor: "controller", requestId: inq1.id, reason: "done" });
+      assert.equal((await r.admission.where(queuedLanding.id)).state, "running");
+      assert.equal((await r.admission.where(queuedInq.id)).state, "waiting");
+      assert.equal((await r.admission.where(queuedRev.id)).state, "waiting");
+      // When the second control place frees up, the highest-priority queued non-landing control request is admitted next.
+      await r.admission.release({ commandId: cid("rel"), actor: "controller", requestId: rev1.id, reason: "done" });
+      assert.equal((await r.admission.where(queuedInq.id)).state, "running");
+      assert.equal((await r.admission.where(queuedRev.id)).state, "waiting");
+    } finally { await r.close(); }
+  });
 }

@@ -318,11 +318,14 @@ export function balanceWaitReason(state: AdmissionState, entry: Entry): string |
 /** Whether the request fits right now: its lane has room and (for productive work) its host has room. Nothing about order. */
 export const fits = (state: AdmissionState, entry: Entry): boolean => blocker(state, entry) === null;
 
-/** Waiting requests of a lane, in the order they should be considered: those passed over too often first (oldest first), then by priority, then by arrival. */
+/** Waiting requests of a lane, in the order they should be considered: those passed over too often first (oldest first), then (in the control lane) landing ahead of inquiries and reviews (card P10b), then by priority, then by arrival. */
 export function order(state: AdmissionState, lane: Lane): Entry[] {
   const waiting = state.queue.filter((e) => laneOf(e.class) === lane);
   const starved = waiting.filter((e) => e.skipped >= state.limits.patience).sort((a, b) => a.seq - b.seq);
-  const rest = waiting.filter((e) => e.skipped < state.limits.patience).sort((a, b) => b.priority - a.priority || a.seq - b.seq);
+  const landingRank = (e: Entry): number => (e.class === "landing" ? 1 : 0);
+  const rest = waiting
+    .filter((e) => e.skipped < state.limits.patience)
+    .sort((a, b) => (lane === "control" ? landingRank(b) - landingRank(a) : 0) || b.priority - a.priority || a.seq - b.seq);
   return [...starved, ...rest];
 }
 
