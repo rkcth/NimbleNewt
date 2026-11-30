@@ -1,0 +1,452 @@
+{
+ "startedAt": "2026-11-30T04:39:46.253Z",
+ "model": "qwen3.8-flash-next-iq4r",
+ "parts": "R",
+ "gapsS": [
+  0,
+  310
+ ],
+ "lines": 300,
+ "levels": [
+  1,
+  2,
+  4,
+  8
+ ],
+ "statsAtStart": {
+  "at": "2026-11-30T04:39:46.258Z",
+  "version": "2.4.0",
+  "running": 0,
+  "waiting": 0,
+  "in_flight": 0,
+  "max_num_seqs": 8,
+  "kv_tokens_used": 0,
+  "kv_tokens_total": 200236,
+  "kv_tokens_cached": 0,
+  "kv_bytes_used": 0,
+  "kv_bytes_total": 959510560,
+  "prefix_hit_rate": 0.14520703256130219,
+  "prefix_evictions": 0,
+  "linear_hit_rate": 0,
+  "linear_cached_tokens": 0,
+  "checkpoints_written": 0,
+  "ckpt_evictions": {
+   "retention": 0,
+   "store_full": 0
+  },
+  "ckpt_refused": 0,
+  "hit_cuts": {
+   "no_snapshot": 37,
+   "windowed_group": 0,
+   "adopt_failed": 0,
+   "resumed_below": 0
+  },
+  "total_requests": 51,
+  "prefill_tps": 0,
+  "decode_tps": 0,
+  "cards": [
+   {
+    "index": 0,
+    "vramUsed": 32896471040,
+    "vramTotal": 34208743424
+   },
+   {
+    "index": 1,
+    "vramUsed": 32947200000,
+    "vramTotal": 34208743424
+   }
+  ]
+ },
+ "retained": {
+  "steps": [
+   {
+    "phase": "cold-native",
+    "step": "cold",
+    "status": 200,
+    "outcome": "cold",
+    "applied": [
+     "session_id"
+    ],
+    "promptTokens": 10089,
+    "cachedTokens": 0,
+    "computedTokens": 10089,
+    "expectedCachedTokens": 0,
+    "serverPromptMs": 1706,
+    "serverTtftMs": 1708,
+    "clientTtftMs": 1712,
+    "wallMs": 1772,
+    "answer": "cobalt-535",
+    "expected": "cobalt-535",
+    "correct": true
+   },
+   {
+    "phase": "cold-native",
+    "step": "native-repeat",
+    "status": 200,
+    "outcome": "hit",
+    "applied": [
+     "session_id"
+    ],
+    "promptTokens": 10089,
+    "cachedTokens": 8192,
+    "computedTokens": 1897,
+    "expectedCachedTokens": 1,
+    "serverPromptMs": 358,
+    "serverTtftMs": 403,
+    "clientTtftMs": 406,
+    "wallMs": 455,
+    "answer": "cobalt-535",
+    "expected": "cobalt-535",
+    "correct": true
+   },
+   {
+    "phase": "other",
+    "step": "other-0",
+    "status": 200,
+    "outcome": "cold",
+    "applied": [
+     "session_id"
+    ],
+    "promptTokens": 3292,
+    "cachedTokens": 0,
+    "computedTokens": 3292,
+    "expectedCachedTokens": 0,
+    "serverPromptMs": 596,
+    "serverTtftMs": 620,
+    "clientTtftMs": 623,
+    "wallMs": 701,
+    "answer": "saffron-585",
+    "expected": "saffron-585",
+    "correct": true
+   },
+   {
+    "phase": "retained",
+    "step": "retained-after-0s",
+    "status": 200,
+    "outcome": "hit",
+    "applied": [
+     "session_id"
+    ],
+    "promptTokens": 10089,
+    "cachedTokens": 8192,
+    "computedTokens": 1897,
+    "expectedCachedTokens": 8192,
+    "serverPromptMs": 308,
+    "serverTtftMs": 314,
+    "clientTtftMs": 317,
+    "wallMs": 347,
+    "answer": "cobalt-535",
+    "expected": "cobalt-535",
+    "correct": true
+   },
+   {
+    "phase": "other",
+    "step": "other-1",
+    "status": 200,
+    "outcome": "cold",
+    "applied": [
+     "session_id"
+    ],
+    "promptTokens": 3287,
+    "cachedTokens": 0,
+    "computedTokens": 3287,
+    "expectedCachedTokens": 0,
+    "serverPromptMs": 512,
+    "serverTtftMs": 523,
+    "clientTtftMs": 525,
+    "wallMs": 559,
+    "answer": "amber-824",
+    "expected": "amber-824",
+    "correct": true
+   },
+   {
+    "phase": "retained",
+    "step": "retained-after-310s",
+    "status": 200,
+    "outcome": "hit",
+    "applied": [
+     "session_id"
+    ],
+    "promptTokens": 10089,
+    "cachedTokens": 8192,
+    "computedTokens": 1897,
+    "expectedCachedTokens": 8192,
+    "serverPromptMs": 424,
+    "serverTtftMs": 436,
+    "clientTtftMs": 439,
+    "wallMs": 465,
+    "answer": "Ibis",
+    "expected": "Ibis",
+    "correct": true
+   },
+   {
+    "phase": "retained",
+    "step": "retained-switch-back",
+    "status": 200,
+    "outcome": "hit",
+    "applied": [
+     "session_id"
+    ],
+    "promptTokens": 10089,
+    "cachedTokens": 8192,
+    "computedTokens": 1897,
+    "expectedCachedTokens": 8192,
+    "serverPromptMs": 424,
+    "serverTtftMs": 453,
+    "clientTtftMs": 456,
+    "wallMs": 495,
+    "answer": "Ibis",
+    "expected": "Ibis",
+    "correct": true
+   },
+   {
+    "phase": "retained",
+    "step": "lost-changed-head",
+    "status": 200,
+    "outcome": "miss",
+    "applied": [
+     "session_id"
+    ],
+    "promptTokens": 10090,
+    "cachedTokens": 0,
+    "computedTokens": 10090,
+    "expectedCachedTokens": 8192,
+    "serverPromptMs": 2968,
+    "serverTtftMs": 3011,
+    "clientTtftMs": 3014,
+    "wallMs": 3436,
+    "answer": "cedar-399",
+    "expected": "cedar-399",
+    "correct": true
+   }
+  ],
+  "markers": [
+   {
+    "gapS": 0,
+    "expectedCachedTokens": 8192,
+    "servedCachedTokens": 8192,
+    "outcome": "hit",
+    "reusedAll": true,
+    "answerCorrect": true
+   },
+   {
+    "gapS": 310,
+    "expectedCachedTokens": 8192,
+    "servedCachedTokens": 8192,
+    "outcome": "hit",
+    "reusedAll": true,
+    "answerCorrect": true
+   },
+   {
+    "switchBack": true,
+    "expectedCachedTokens": 8192,
+    "servedCachedTokens": 8192,
+    "outcome": "hit",
+    "answerCorrect": true
+   },
+   {
+    "changedHead": true,
+    "earlyFactChanged": true,
+    "expectedCachedTokens": 8192,
+    "servedCachedTokens": 0,
+    "outcome": "miss",
+    "answerCorrect": true,
+    "stalePrefixReuse": false,
+    "markerAfter": "lost"
+   },
+   {
+    "activeMarkersAtEnd": []
+   }
+  ],
+  "sessions": [
+   {
+    "id": 111,
+    "model": "qwen4exp",
+    "label": "nn-p4v87Ep4ZjCTAYQOFm1xvNrr1yd",
+    "tokens": 10096,
+    "bytes": 152247680,
+    "idle_s": 0.009998796,
+    "age_s": 0.009998796,
+    "on_device": 2524,
+    "on_host": 0,
+    "moving": true,
+    "snapshots": 4,
+    "snap_bytes": 475971776,
+    "resume_tokens": 8192
+   },
+   {
+    "id": 110,
+    "model": "qwen4exp",
+    "label": "nn-p4v87Ep4ZjCTAYQOFm1xvNrr1yd",
+    "tokens": 10091,
+    "bytes": 152127040,
+    "idle_s": 3.447763316,
+    "age_s": 3.94324013,
+    "on_device": 0,
+    "on_host": 2522,
+    "moving": false,
+    "snapshots": 4,
+    "snap_bytes": 475971776,
+    "resume_tokens": 8192
+   },
+   {
+    "id": 55,
+    "model": "qwen4exp",
+    "label": "nn-p4v87Ep4ZjCTAYQOFm1xvNrr1yd",
+    "tokens": 10095,
+    "bytes": 152187360,
+    "idle_s": 315.068326699,
+    "age_s": 316.576923582,
+    "on_device": 0,
+    "on_host": 2523,
+    "moving": false,
+    "snapshots": 4,
+    "snap_bytes": 475971776,
+    "resume_tokens": 8192
+   }
+  ],
+  "statsBefore": {
+   "at": "2026-11-30T04:39:46.358Z",
+   "version": "2.4.0",
+   "running": 0,
+   "waiting": 0,
+   "in_flight": 0,
+   "max_num_seqs": 8,
+   "kv_tokens_used": 0,
+   "kv_tokens_total": 200236,
+   "kv_tokens_cached": 0,
+   "kv_bytes_used": 0,
+   "kv_bytes_total": 959510560,
+   "prefix_hit_rate": 0.14520703256130219,
+   "prefix_evictions": 0,
+   "linear_hit_rate": 0,
+   "linear_cached_tokens": 0,
+   "checkpoints_written": 0,
+   "ckpt_evictions": {
+    "retention": 0,
+    "store_full": 0
+   },
+   "ckpt_refused": 0,
+   "hit_cuts": {
+    "no_snapshot": 37,
+    "windowed_group": 0,
+    "adopt_failed": 0,
+    "resumed_below": 0
+   },
+   "total_requests": 51,
+   "prefill_tps": 0,
+   "decode_tps": 0,
+   "cards": [
+    {
+     "index": 0,
+     "vramUsed": 32896471040,
+     "vramTotal": 34208743424
+    },
+    {
+     "index": 1,
+     "vramUsed": 32947200000,
+     "vramTotal": 34208743424
+    }
+   ]
+  },
+  "statsAfter": {
+   "at": "2026-11-30T04:45:04.710Z",
+   "version": "2.4.0",
+   "running": 1,
+   "waiting": 0,
+   "in_flight": 1,
+   "max_num_seqs": 8,
+   "kv_tokens_used": 89888,
+   "kv_tokens_total": 200236,
+   "kv_tokens_cached": 0,
+   "kv_bytes_used": 910047920,
+   "kv_bytes_total": 1622457520,
+   "prefix_hit_rate": 0.9455806612968445,
+   "prefix_evictions": 0,
+   "linear_hit_rate": 0.9151435494422913,
+   "linear_cached_tokens": 2486272,
+   "checkpoints_written": 80,
+   "ckpt_evictions": {
+    "retention": 0,
+    "store_full": 0
+   },
+   "ckpt_refused": 0,
+   "hit_cuts": {
+    "no_snapshot": 39,
+    "windowed_group": 0,
+    "adopt_failed": 0,
+    "resumed_below": 9
+   },
+   "total_requests": 112,
+   "prefill_tps": 3894.682861328125,
+   "decode_tps": 8.596498489379883,
+   "cards": [
+    {
+     "index": 0,
+     "vramUsed": 32899829760,
+     "vramTotal": 34208743424
+    },
+    {
+     "index": 1,
+     "vramUsed": 32950562816,
+     "vramTotal": 34208743424
+    }
+   ]
+  },
+  "checks": {
+   "coldComputedEverything": true,
+   "nativeReuseServed": true,
+   "missMarkedLost": true,
+   "missStillAnsweredFromFullContext": true,
+   "changedHeadNoStalePrefixReuse": true,
+   "retainedReusedAll": true,
+   "retentionMissObserved": false,
+   "allAnswersCorrect": true
+  }
+ },
+ "statsAtEnd": {
+  "at": "2026-11-30T04:45:04.714Z",
+  "version": "2.4.0",
+  "running": 1,
+  "waiting": 0,
+  "in_flight": 1,
+  "max_num_seqs": 8,
+  "kv_tokens_used": 89888,
+  "kv_tokens_total": 200236,
+  "kv_tokens_cached": 0,
+  "kv_bytes_used": 910047920,
+  "kv_bytes_total": 1622457520,
+  "prefix_hit_rate": 0.9455806612968445,
+  "prefix_evictions": 0,
+  "linear_hit_rate": 0.9151435494422913,
+  "linear_cached_tokens": 2486272,
+  "checkpoints_written": 80,
+  "ckpt_evictions": {
+   "retention": 0,
+   "store_full": 0
+  },
+  "ckpt_refused": 0,
+  "hit_cuts": {
+   "no_snapshot": 39,
+   "windowed_group": 0,
+   "adopt_failed": 0,
+   "resumed_below": 9
+  },
+  "total_requests": 112,
+  "prefill_tps": 3894.682861328125,
+  "decode_tps": 8.596498489379883,
+  "cards": [
+   {
+    "index": 0,
+    "vramUsed": 32899829760,
+    "vramTotal": 34208743424
+   },
+   {
+    "index": 1,
+    "vramUsed": 32950562816,
+    "vramTotal": 34208743424
+   }
+  ]
+ },
+ "finishedAt": "2026-11-30T04:45:04.714Z"
+}

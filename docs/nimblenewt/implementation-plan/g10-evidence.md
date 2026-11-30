@@ -139,3 +139,20 @@ All 30 answers (15 conversations, cold and repeated) were right, every cold call
 - **Production code, not the bench's reader.** The llama.cpp and vLLM bench (`g10-engines-live.ts`) was its own client when it ran on the rented GPU. Its four captured responses (`packages/integration/test-fixtures/g10-engines/`) and the figures of every committed evidence row are now fed through the production `profileFor({kind: "llama-cpp" | "vllm"})` reader and the production `CacheAdapter` (`packages/controller/src/inference-cache/g10-engines-captured.test.ts`), judging cold, hit and miss as the Radiance captured tests do: llama.cpp as the bench ran it (no slots), as run 1's server would be configured (4 slots, host cache not attested: the first call into a slot goes with reuse off and nothing is erased) and as run 2's (attested: erase, then reuse; another project's call erases again); vLLM with `cache_salt` per project, and a body without the cached field judged unknown, not a miss. The bench's reader and the production profile give the same figures on every captured response (`g10-engines-live.test.ts`). The C06e golden replay now reads the stand-in's replies through the production llama.cpp profile and checks that the stand-in's reply carries the fields the captured real reply is read through.
 - **Qualified** (each with its evidence in the profile; figures checked against the committed rows by a test): llama.cpp prefix reuse, `cache_prompt: false` as reuse off, `id_slot` slot affinity (with slots configured), slot save and restore (only with `hostPromptCacheOff`); vLLM prefix reuse, fork and `cache_salt` isolation (with prefix caching on); Radiance prefix reuse and fork (fork unchanged). Everything else stays unqualified.
 - **Not changed.** What each profile sends and how it reads a response; the adapter. No server was contacted, no model called.
+
+## Fifteenth run on Radiance 2.4.0 (2026-11-30): retention past 300 s and first-2,048-token differing-fact fidelity
+
+Run command: `node packages/integration/dist/g10-radiance-live-bench.js --out docs/nimblenewt/implementation-plan/evidence/g10-radiance-run15.json --parts R --gaps 0,310 --lines 300` against Radiance `2.4.0` (`qwen3.8-flash-next-iq4r`, two cards, 200k context, quiet server). Every call went through the production `CacheAdapter` (Radiance profile) and `MarkerService`.
+
+| Step | Prompt tokens | Cached tokens | Outcome | Server prompt ms | Answer | Correct |
+|---|---|---|---|---|---|---|
+| `cold` | 10,089 | 0 | cold | 1,706 | `cobalt-535` | yes |
+| `native-repeat` | 10,089 | 8,192 | hit | 358 | `cobalt-535` | yes |
+| `retained-after-0s` (after 3,292-token unrelated call) | 10,089 | 8,192 | hit | 308 | `cobalt-535` | yes |
+| `retained-after-310s` (after 3,287-token unrelated call + 310 s idle) | 10,089 | 8,192 | hit | 424 | `Ibis` | yes |
+| `retained-switch-back` | 10,089 | 8,192 | hit | 424 | `Ibis` | yes |
+| `lost-changed-head` (differing dispatch badge inside first 2,048 tokens) | 10,090 | 0 | miss (marker marked lost) | 2,968 | `cedar-399` | yes |
+
+- **Retention past 300 s:** Confirmed — on Radiance `2.4.0` on a quiet server, the 8,192-token retained marker survived a 310 s idle gap and switch-back with 424 ms server prompt time (4× faster than cold) and exact context fidelity.
+- **First-2,048-token differing-fact fidelity:** Confirmed — changing the dispatch badge inside the first 2,048 tokens produced 0 cached tokens (clean miss, marker marked lost) and returned the new badge (`cedar-399`) with zero cross-prefix cache bleed.
+- **Raw evidence:** `evidence/g10-radiance-run15.json` (key/address-scrubbed by `writeEvidence`).
