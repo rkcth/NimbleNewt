@@ -15,7 +15,7 @@
 | `flaky-proposal` | S | D | `timeout` | 60.0 | 34 / 38 | Hit 60-min S wall-clock limit |
 | `grant-proposals` | S | D | `timeout` | 60.0 | 245 / 275 | Hit 60-min S wall-clock limit |
 | `phrase-hints` | M | D | **`verified-finish`** | 86.6 | 365 / 376 | 207 agent calls, 4.73 s median; verified `work.end`, second-agent `supported`, all hidden acceptance tests passed |
-| `landing-proposal` | M | D | `error` (server down) | 11.2 | 6 / 8 | Interrupted when Radiance went offline (`ECONNREFUSED`) at 08:50 UTC |
+| `landing-proposal` | M | D | **`verified-finish`** | 41.2 | 12 / 34 | 180 agent calls, 3.94 s median (commit `81ef8ad3`); verified `work.end`, second-agent `supported`, all hidden acceptance tests passed (earlier attempt at 08:50 UTC had been interrupted by Radiance shutdown) |
 | `c07m` | L | D | `stopped-early` | 86.9 | — | 376 agent calls, 2.36 s median; second agent caught unsupported claim (`report_unsupported`), 0% false done |
 
 ## W09 Release Gate Verdict
