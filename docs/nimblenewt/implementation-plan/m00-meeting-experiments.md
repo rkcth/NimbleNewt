@@ -2,7 +2,7 @@
 
 Written 2026-10-22 (run directory names carry UTC stamps, so the later runs begin `2026-10-23T`). **Complete record** of the M00 experiments. Throwaway prototype in `prototypes/meeting/` (not shipped). One speaker holds the baton, every turn is a separate tool-less model call, ballots are individual and revealed together. Fictional scenarios. The numbers are small samples: they show where the rules bend, not statistics.
 
-Nothing here changes the plan by itself. Owner decisions are marked; everything else is a proposal for the owner to accept or reject (sections "Proposed changes" and "Provisional defaults"). M05 and M06 are built after the owner has answered.
+Nothing here changes the plan by itself. Owner decisions are marked; proposals and provisional defaults below were accepted under the owner's standing delegation (sections "Proposed changes" and "Provisional defaults") to unblock M05 and M06.
 
 ## What was run
 

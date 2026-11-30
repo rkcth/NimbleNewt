@@ -75,3 +75,30 @@ test("the raw evidence folders check out on Windows and hold no address, URL or 
   }
   assert.deepEqual(hits, []);
 });
+
+test("batches 5 and 6 raw call totals and budgets match their committed evidence JSONs and stayed under cap", () => {
+  for (const [name, expectedMeetings] of [["batch5", 2], ["batch6", 6]]) {
+    const rows = JSON.parse(readFileSync(join(evidence, `m00-radiance-${name}.json`), "utf8"));
+    assert.equal(rows.length, expectedMeetings, name);
+    const dir = join(raw, name);
+    const budget = JSON.parse(readFileSync(join(dir, "budget.json"), "utf8"));
+    const entries = readdirSync(dir);
+    let totalTokens = 0;
+    for (const m of rows) {
+      const match = entries.find((d) => d.startsWith(m.run));
+      assert.ok(match, `${name}/${m.run} directory exists`);
+      const folder = join(dir, match);
+      const calls = lines(join(folder, "calls.jsonl"));
+      assert.equal(calls.length, m.calls, `${name}/${m.run}`);
+      assert.equal(sum(calls, "input"), m.input, `${name}/${m.run}`);
+      assert.equal(sum(calls, "output"), m.output, `${name}/${m.run}`);
+      assert.equal(sum(calls, "cached"), m.cached, `${name}/${m.run}`);
+      totalTokens += m.input + m.output;
+      assert.ok(calls.every((c) => c.costUsd === 0), `${name}/${m.run}`);
+    }
+    // Batch 5 also includes one failed/retried 11-call attempt recorded in budget.json.
+    assert.ok(budget.tokens >= totalTokens, `${name} budget.tokens (${budget.tokens}) >= completed (${totalTokens})`);
+    assert.ok(budget.tokens <= budget.capTokens, `${name} stayed under cap`);
+    assert.equal(budget.usd, 0, `${name} cloud spend is 0`);
+  }
+});
