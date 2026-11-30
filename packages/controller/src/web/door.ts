@@ -117,7 +117,7 @@ const VIEWS: Readonly<Record<string, readonly { readonly key: string; readonly o
   "admin-team": [{ key: "agents", op: "agent.list", args: { limit: 100 } }, { key: "teams", op: "team.list", args: { limit: 100 } }],
   "admin-policy": [{ key: "readiness", op: "setup.readiness", args: {} }, { key: "suggestion", op: "approval.suggestion", args: {} }, { key: "grants", op: "grant.list", args: { limit: 50 } }, { key: "reliance", op: "grant.reliance", args: {} }, { key: "settings", op: "settings.effective", args: { prefix: "grants" } }],
   "admin-access": [{ key: "web", op: "web.access.get", args: {} }, { key: "local", op: "host.local.get", args: {} }, { key: "sandbox", op: "sandbox.status", args: {} }],
-  "admin-operations": [{ key: "lifecycle", op: "lifecycle.status", args: { scope: { kind: "installation", id: "installation" } } }, { key: "workers", op: "workers.limits.get", args: {} }, { key: "capacity", op: "capacity.limits.get", args: {} }, { key: "dispatch", op: "dispatch.limits.get", args: {} }, { key: "quiet", op: "host.quiet.get", args: {} }, { key: "sandbox", op: "sandbox.status", args: {} }],
+  "admin-operations": [{ key: "lifecycle", op: "lifecycle.status", args: { scope: { kind: "installation", id: "installation" } } }, { key: "workers", op: "workers.limits.get", args: {} }, { key: "capacity", op: "capacity.limits.get", args: {} }, { key: "dispatch", op: "dispatch.limits.get", args: {} }, { key: "quiet", op: "host.quiet.get", args: {} }, { key: "sandbox", op: "sandbox.status", args: {} }, { key: "windows", op: "release.window.list", args: {} }],
   "admin-sandbox": [{ key: "sandbox", op: "sandbox.status", args: {} }],
   "admin-migration": [{ key: "migration", op: "migration.status", args: {} }, { key: "policy", op: "migration.policy.get", args: {} }, { key: "compat", op: "compatibility.status", args: {} }],
   // The first-run walk-through (card U14d): what is set up, what is open and the next question, from the readiness view (owner only, records only, no secret). Answers are given in the chat, which shows each one first.
@@ -265,6 +265,40 @@ function adminIntentOf(what: string, body: Record<string, unknown>): { text: str
     if (reason.trim() !== reason || UNSEEN_TEXT.test(reason)) throw new HttpError(400, "invalid_command", "reason may not start or end with a space or contain an invisible or text-direction character");
     const text = `Revoke the grant ${grantId}, because ${reason}`;
     return { text, intent: { kind: "command", op: "grant.revoke", args: { grantId, reason }, evidence: text, basis: "owner" } };
+  }
+  if (what === "window-set") {
+    only(["candidateId", "digest", "date", "time", "timeZone", "durationMinutes", "channel", "prepareLeadMinutes", "healthDeadlineSeconds"]);
+    const candidateId = adminText(body["candidateId"], "candidateId", 80);
+    const digest = adminText(body["digest"], "digest", 64);
+    const date = adminText(body["date"], "date", 10);
+    const time = adminText(body["time"], "time", 5);
+    const timeZone = adminText(body["timeZone"], "timeZone", 64);
+    const durationMinutes = body["durationMinutes"];
+    if (typeof durationMinutes !== "number" || !Number.isSafeInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 24 * 60) {
+      throw new HttpError(400, "invalid_command", "durationMinutes must be a whole number from 15 to 1440");
+    }
+    const args: Record<string, unknown> = { candidateId, digest, date, time, timeZone, durationMinutes };
+    if (body["channel"] !== undefined) args["channel"] = adminText(body["channel"], "channel", 60);
+    if (body["prepareLeadMinutes"] !== undefined) {
+      const p = body["prepareLeadMinutes"];
+      if (typeof p !== "number" || !Number.isSafeInteger(p) || p < 0 || p > 7 * 24 * 60) throw new HttpError(400, "invalid_command", "prepareLeadMinutes must be a whole number");
+      args["prepareLeadMinutes"] = p;
+    }
+    if (body["healthDeadlineSeconds"] !== undefined) {
+      const h = body["healthDeadlineSeconds"];
+      if (typeof h !== "number" || !Number.isSafeInteger(h) || h < 30 || h > 3600) throw new HttpError(400, "invalid_command", "healthDeadlineSeconds must be a whole number from 30 to 3600");
+      args["healthDeadlineSeconds"] = h;
+    }
+    const text = `Schedule a maintenance window for ${candidateId} on ${date} at ${time} ${timeZone} for ${durationMinutes} minutes`;
+    return { text, intent: { kind: "command", op: "release.window.set", args, evidence: text, basis: "owner" } };
+  }
+  if (what === "window-cancel") {
+    only(["windowId", "reason"]);
+    const windowId = adminText(body["windowId"], "windowId", 64);
+    const reason = adminText(body["reason"], "reason", 300);
+    if (reason.trim() !== reason || UNSEEN_TEXT.test(reason)) throw new HttpError(400, "invalid_command", "reason may not start or end with a space or contain an invisible or text-direction character");
+    const text = `Cancel maintenance window ${windowId}, because ${reason}`;
+    return { text, intent: { kind: "command", op: "release.window.cancel", args: { windowId, reason }, evidence: text, basis: "owner" } };
   }
   throw new HttpError(404, "not_found", "no such change");
 }

@@ -807,3 +807,50 @@ test("the chat shows an attempt-endings answer line by line as text (card W08)",
   assert.deepEqual([...new Set(log.find(() => true).map((e) => e.tag))].filter((t) => !["div", "section", "p", "button", "h2", "h3"].includes(t)), []);
   assert.deepEqual(page.doc.violations, []);
 });
+
+test("K07: Operations admin page renders maintenance windows, quarantined releases, and cancel/schedule controls", async () => {
+  const opsParts = {
+    lifecycle: { item: { intent: "active" } },
+    sandbox: sandboxFixture(false),
+    windows: {
+      item: {
+        windows: [
+          {
+            windowId: "rwin-1111222233334444",
+            candidateId: "rel-2.0.0",
+            channel: "stable",
+            date: "2026-12-01",
+            time: "03:00",
+            timeZone: "America/New_York",
+            durationMinutes: 60,
+            status: "scheduled",
+            rollback: { to: "rel-1.9.0", ok: true, reasons: [] },
+            history: [{ at: "2026-11-29T12:00:00Z", event: "scheduled", reason: "owner set window" }],
+          },
+        ],
+        quarantined: [
+          { candidateId: "rel-1.9.9-bad", reason: "failed startup check", windowId: "rwin-0000", at: "2026-11-28T03:00:00Z" },
+        ],
+      },
+    },
+  };
+  const page = boot(
+    { ...ownerEditViews(), "admin-operations": opsParts },
+    [(c) => (c.path === "/web/admin/window-cancel" ? { status: 201, body: queuedWith("Cancel maintenance window rwin-1111222233334444") } : undefined)],
+  );
+  const ops = await admin(page, "operations", "Operations");
+  const full = text(ops);
+  assert.match(full, /Maintenance windows \(1\)/);
+  assert.match(full, /rel-2\.0\.0 \(stable\)/);
+  assert.match(full, /America\/New_York/);
+  assert.match(full, /eligible -> rel-1\.9\.0/);
+  assert.match(full, /Quarantined releases/);
+  assert.match(full, /rel-1\.9\.9-bad/);
+  chip(ops, "Cancel rwin-1111222233334444").click();
+  await settle();
+  const posts = sent(page);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0]!.path, "/web/admin/window-cancel");
+  assert.equal((posts[0]!.body as { windowId: string }).windowId, "rwin-1111222233334444");
+  assert.deepEqual(page.doc.violations, []);
+});

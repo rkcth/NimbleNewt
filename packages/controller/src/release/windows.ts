@@ -157,6 +157,8 @@ export interface WindowOptions {
   readonly quiesce?: WindowQuiescePort;
   /** Takes the checkpoint: a snapshot of state, configuration and artifacts that was verified. Without it no checkpoint is taken. */
   readonly checkpoint?: () => Promise<{ readonly name: string; readonly digest: string; readonly verified: boolean; readonly problems?: readonly string[]; readonly note?: string }>;
+  /** Tests the candidate's migration on an isolated copy of state with fake services during Prepare (K07). A failure fails preparation and quarantines the candidate. */
+  readonly testMigration?: (candidateId: string, migrationPlan: string | undefined) => Promise<{ readonly ok: boolean; readonly problems?: readonly string[] }>;
   /** Files one owner notice; a `command_conflict` counts as already filed. */
   readonly notify?: (notice: WindowNotice) => Promise<void>;
   /** The clock windows are judged on (milliseconds); default `Date.now`. */
@@ -698,6 +700,16 @@ export class ReleaseWindowService {
     const free = await (this.#o.freeBytes ?? defaultFreeBytes)(this.#o.root).catch(() => undefined);
     if (free === undefined) return { reason: "the free space under the release root could not be read", quarantine: false };
     if (free < w.minFreeBytes) return { reason: `only ${free} bytes are free under the release root; the window needs ${w.minFreeBytes}`, quarantine: false };
+    if (this.#o.testMigration !== undefined) {
+      let mig: { readonly ok: boolean; readonly problems?: readonly string[] };
+      try { mig = await this.#o.testMigration(w.candidateId, w.migrationPlan); } catch (error) {
+        return { reason: `isolated migration test failed: ${recordText(error, 140)}`, quarantine: true };
+      }
+      if (!mig.ok) {
+        const detail = (mig.problems ?? []).slice(0, 3).join("; ").slice(0, 140) || "migration check returned not ok";
+        return { reason: `isolated migration test failed: ${recordText(detail, 140)}`, quarantine: true };
+      }
+    }
     return undefined;
   }
 

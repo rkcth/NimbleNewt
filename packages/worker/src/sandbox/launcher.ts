@@ -5,6 +5,7 @@ import { safeText } from "@nimblenewt/contracts";
 import type { GuestView, SandboxBackend, SpawnPlan } from "./backend.js";
 import { bubblewrapBackend } from "./linux.js";
 import { seatbeltBackend } from "./seatbelt.js";
+import type { MacOsReleaseGate } from "./macos-release-gate.js";
 import { windowsDefaultBackend } from "./windows-native.js";
 import { SandboxError } from "./errors.js";
 import { ResourceWatch, measureDirs, psSampler, type LimitExceeded, type UsageSampler, type WatchLimits } from "./resource-watch.js";
@@ -63,6 +64,8 @@ export interface LauncherConfig {
   readonly usageSampler?: UsageSampler;
   /** How often the sampling monitor looks at the process tree and at the directories (defaults: 250 ms and 5 s). */
   readonly sampling?: { readonly intervalMs?: number; readonly diskEveryMs?: number };
+  /** K07 / G01: requires G05 macOS containment cases to re-run whenever the macOS OS release changes before advertising capacity. */
+  readonly macOsReleaseGate?: MacOsReleaseGate;
 }
 
 export interface LaunchRequest {
@@ -219,6 +222,13 @@ export class SandboxLauncher {
     }
     try {
       const health = await this.#backend.health();
+      if (health.healthy && (this.#config.platform ?? process.platform) === "darwin" && this.#config.macOsReleaseGate !== undefined) {
+        const gate = await this.#config.macOsReleaseGate.check();
+        if (!gate.qualified) {
+          this.#capacity = { available: false, backend: health.backend, ...(health.version === undefined ? {} : { version: health.version }), reason: gate.reason, ...(health.notes === undefined ? {} : { notes: health.notes }), checkedAt };
+          return this.#capacity;
+        }
+      }
       this.#capacity = health.healthy
         ? { available: true, backend: health.backend, ...(health.version === undefined ? {} : { version: health.version }), ...(health.notes === undefined ? {} : { notes: health.notes }), checkedAt }
         : { available: false, backend: health.backend, ...(health.version === undefined ? {} : { version: health.version }), reason: health.reason ?? "the health check failed", ...(health.notes === undefined ? {} : { notes: health.notes }), checkedAt };

@@ -1112,7 +1112,7 @@ export const APP_JS = String.raw`(function (root) {
   }
 
   function pageAdminOperations(box, parts) {
-    adminHead(box, 'operations', 'Operations', 'Whether the team is running or paused, and the limits and watches that keep it in bounds. To change one, say so in the chat; it is shown to you first.');
+    adminHead(box, 'operations', 'Operations', 'Whether the team is running or paused, the limits and watches that keep it in bounds, and scheduled maintenance windows. To change one, say so in the chat or use the form below; it is shown to you first.');
     sandboxWarning(box, parts.sandbox);
     [['lifecycle', 'Running or paused'], ['workers', 'What one local agent may use'], ['capacity', 'Capacity limits'], ['dispatch', 'Dispatcher limits'], ['quiet', 'When a host goes quiet']].forEach(function (p) {
       if (failed(box, p[1], parts[p[0]])) return;
@@ -1120,6 +1120,68 @@ export const APP_JS = String.raw`(function (root) {
       var sec = region(box, p[1]);
       if (!lines.length) note(sec, 'Nothing to show.'); else lines.forEach(function (l) { sec.appendChild(el('div', 'card-line', clip(l, 300))); });
     });
+    if (parts.windows && !(obj(parts.windows.error) && parts.windows.error.code === 'unavailable') && !failed(box, 'Maintenance windows', parts.windows)) {
+      var mw = itemOf(parts.windows) || {};
+      var wins = list(mw.windows, 50).map(obj).filter(Boolean);
+      var quar = list(mw.quarantined, 50).map(obj).filter(Boolean);
+      var wsec = region(box, 'Maintenance windows (' + wins.length + ')');
+      var wout = liveOut();
+      if (!wins.length) note(wsec, 'No maintenance windows scheduled or recorded.');
+      else {
+        table(wsec, 'Maintenance windows', ['Window', 'Candidate', 'Schedule', 'Status', 'Rollback', 'History'], wins.map(function (w) {
+          var rb = obj(w.rollback);
+          var rbText = rb ? (rb.ok ? 'eligible -> ' + clip(rb.to, 40) : 'blocked: ' + list(rb.reasons, 2).map(function (r) { return clip(r, 80); }).join('; ')) : '-';
+          var hist = list(w.history, 20).map(obj).filter(Boolean);
+          var last = hist.length ? hist[hist.length - 1] : null;
+          var histText = last ? clip(last.event, 30) + (last.reason ? ': ' + clip(last.reason, 80) : '') : '-';
+          return [
+            clip(w.windowId, 40),
+            clip(w.candidateId, 40) + (w.channel ? ' (' + clip(w.channel, 30) + ')' : ''),
+            clip(w.date, 16) + ' ' + clip(w.time, 8) + ' ' + clip(w.timeZone, 40) + ' (' + (isNum(w.durationMinutes) ? w.durationMinutes + 'm' : '?') + ')',
+            clip(w.status, 24),
+            rbText,
+            histText
+          ];
+        }));
+        wins.filter(function (w) { return w.status === 'scheduled' || w.status === 'prepared' || w.status === 'activated'; }).forEach(function (w) {
+          var cb = el('button', 'btn', 'Cancel ' + clip(w.windowId, 32)); cb.type = 'button';
+          cb.addEventListener('click', function () {
+            sendAdmin('window-cancel', { windowId: String(w.windowId), reason: 'cancelled from the Operations page' }, 'Cancel maintenance window ' + clip(w.windowId, 32), wout);
+          });
+          wsec.appendChild(cb);
+        });
+      }
+      if (quar.length) {
+        table(wsec, 'Quarantined releases (will not be re-attempted)', ['Candidate', 'Reason', 'Window', 'When'], quar.map(function (q) {
+          return [clip(q.candidateId, 40), clip(q.reason, 120), clip(q.windowId, 40), clip(q.at, 40)];
+        }));
+      }
+      var form = el('form', 'card');
+      form.appendChild(el('div', 'card-title', 'Schedule a maintenance window'));
+      var fCand = labelled(form, 'mw-cand', 'Candidate ID', field('input', 'text'));
+      var fDig = labelled(form, 'mw-dig', 'Digest (64 hex chars)', field('input', 'text'));
+      var fDate = labelled(form, 'mw-date', 'Date (YYYY-MM-DD)', field('input', 'text'));
+      var fTime = labelled(form, 'mw-time', 'Time (HH:MM, 24-hour)', field('input', 'text'));
+      var fTz = labelled(form, 'mw-tz', 'Time zone (e.g. America/New_York)', field('input', 'text'));
+      var fDur = labelled(form, 'mw-dur', 'Duration (minutes)', field('input', 'number'));
+      fDur.value = '60';
+      var fChan = labelled(form, 'mw-chan', 'Channel (optional)', field('input', 'text'));
+      var fSub = el('button', 'btn primary', 'Schedule maintenance window'); fSub.type = 'submit';
+      form.appendChild(fSub);
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var dur = Number(fDur.value);
+        if (!fCand.value.trim() || !fDig.value.trim() || !fDate.value.trim() || !fTime.value.trim() || !fTz.value.trim() || !Number.isSafeInteger(dur) || dur < 15 || dur > 1440) {
+          clear(wout); note(wout, 'Fill in candidate ID, 64-character digest, date, time, time zone, and duration (15 to 1440 minutes).');
+          return;
+        }
+        var payload = { candidateId: fCand.value.trim(), digest: fDig.value.trim(), date: fDate.value.trim(), time: fTime.value.trim(), timeZone: fTz.value.trim(), durationMinutes: dur };
+        if (fChan.value.trim()) payload.channel = fChan.value.trim();
+        sendAdmin('window-set', payload, 'Schedule maintenance window for ' + clip(payload.candidateId, 40), wout);
+      });
+      wsec.appendChild(form);
+      wsec.appendChild(wout);
+    }
   }
 
   function pageAdminSandbox(box, parts) {

@@ -3,6 +3,7 @@ export { attemptSandbox, type AttemptSandboxPlan } from "./attempt.js";
 export { GUEST, normalizeRecipe, protectedPathsFor, type NormalizedRecipe, type ReadOnlyMount, type SandboxMode, type SandboxRecipe } from "./recipe.js";
 export type { BackendHealth, GuestView, SandboxBackend, SpawnPlan } from "./backend.js";
 export { seatbeltBackend, profileFor, SEATBELT_REFUSED_ROUTE, type SeatbeltOptions } from "./seatbelt.js";
+export { MacOsReleaseGate, type MacOsQualificationRecord, type MacOsReleaseCheckResult, type MacOsReleaseGateOptions } from "./macos-release-gate.js";
 export { bubblewrapBackend, type BubblewrapOptions } from "./linux.js";
 export { SandboxLauncher, type Capacity, type LaunchRecord, type LaunchRequest, type LauncherConfig, type RunResult, type SandboxRun } from "./launcher.js";
 export { listQuarantined, quarantine, readQuarantined, type QuarantineHooks, type QuarantineRecord } from "./quarantine.js";
