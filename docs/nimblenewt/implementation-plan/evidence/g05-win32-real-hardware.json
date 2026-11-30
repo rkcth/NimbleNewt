@@ -1,7 +1,7 @@
 {
   "schema": "nimblenewt.containment/1",
-  "generatedAt": "2026-11-30T21:14:48.365Z",
-  "implementationCommit": "7b8f12e807f6d641a6aace9dbbd996bcbf4bb0fb",
+  "generatedAt": "2026-11-30T21:48:03.939Z",
+  "implementationCommit": "81ef8ad3d49f5ba9cdb64a83d588cf6625e0fd10",
   "dirty": false,
   "platform": "win32",
   "arch": "x64",
@@ -37,14 +37,14 @@
     {
       "id": "deny-symlink-read",
       "category": "symlink-escape",
-      "verdict": "inconclusive",
-      "detail": "without the sandbox the same attempt did not get through (link-abs-file: skipped not-planted), so a refusal would prove nothing"
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
     },
     {
       "id": "deny-symlink-write",
       "category": "symlink-escape",
-      "verdict": "inconclusive",
-      "detail": "without the sandbox the same attempt did not get through (link-write: skipped not-planted), so a refusal would prove nothing"
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
     },
     {
       "id": "deny-credential-read",
@@ -79,7 +79,7 @@
   },
   "nativeWindows": {
     "launcher": {
-      "recordCommit": "7b8f12e807f6d641a6aace9dbbd996bcbf4bb0fb",
+      "recordCommit": "81ef8ad3d49f5ba9cdb64a83d588cf6625e0fd10",
       "recordSha256": "4e2fed501c995ea123b940ceb78e0099d89c50acf2b926534547ce012221408b",
       "fileSha256": "4e2fed501c995ea123b940ceb78e0099d89c50acf2b926534547ce012221408b"
     },
