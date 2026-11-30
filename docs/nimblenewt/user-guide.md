@@ -373,6 +373,15 @@ If you gave two instructions on the same topic that cannot both stand (for examp
 - **A role's label.** "Call the director role CTO" changes only the name shown for the role; "clear the label of the director role" takes it off. No right, check or history changes. It is shown to you first.
 - **A bound resource.** "Detach the Web resource", "point the Web resource at https://new.example.test", "make the Docs resource read only" or "let the project change the Docs resource". The resource is found by its label in the project (several fit, or none is named: you are asked); the access is held to what you said. A resource limited to some paths keeps that limit when you change its access, unless you say it should reach all of it ("make the Docs resource read only, all of it"). Each is shown to you first, with the access and paths it will have or the whole new location, because it changes what the project may use and where work happens. A new location that overlaps a location bound to another project is refused, and nothing changes: point it somewhere that does not overlap, or detach the other project's resource there first.
 
+## Notifications and the Needs-you view
+
+NimbleNewt classifies notifications into four levels so routine progress never interrupts you while blockers surface clearly:
+
+- **Urgent:** security or safety stops, exhausted budgets, and **Needs-you** items that have waited past their escalation age.
+- **Needs-you:** decisions waiting on you — approval requests, conflicting instructions, unanswered meeting inquiries, or landing-gate questions. Ask `"What is waiting for me?"` to see the **Needs-you** list and answer items directly in chat.
+- **Digest:** non-urgent summaries delivered at the times you choose (`notifications.configure`, e.g., digest times and quiet hours).
+- **Informational:** routine status entries kept in the inbox with no interruption.
+
 ## Backups
 
 NimbleNewt makes backups on a schedule. Ask in your own words how they are set and what exists ("how are my backups?", "which backups do I have?"): the answer gives the schedule, what is kept and for how long, each place copies go to and whether it can be reached, the last test restore, what backups leave out, and then the backups themselves, newest first, ten at a time. For more, say "show me the next backups" or "the backups after 20" (the chat does not remember which page you saw last, so a page is named by how many backups came before it). Asking changes nothing. Ask in the same way for a backup now ("back up now") or to change them ("back up every six hours", "also copy my backups to /mnt/usb"); each of these is shown to you first and happens only when you agree.
