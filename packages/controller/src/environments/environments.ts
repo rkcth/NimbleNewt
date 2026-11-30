@@ -11,6 +11,16 @@ import { canonicalJson } from "../storage/json.js";
 import { LAUNCH_LIMIT_BOUNDS } from "./launch-limits.js";
 import type { AggregateRef, ControllerStorage, JsonObject } from "../storage/types.js";
 
+/** Full runtime version set recorded with an environment and its checkpoints (card G11). */
+export interface EnvironmentRuntimeVersionSet {
+  readonly piDurableVersion: string;
+  readonly nodeVersion: string;
+  readonly adapterVersion: string;
+  readonly checkpointFormat: number;
+  readonly historyFormat: string;
+  readonly storageMarkerFormat: number;
+}
+
 /** What an agent's environment is made of (card A08). Everything here is a name, a version or a digest: no secret and no path an agent could choose. */
 export interface EnvironmentManifest {
   /** The common, maintained base every environment starts from. */
@@ -27,6 +37,8 @@ export interface EnvironmentManifest {
   readonly limits: { readonly cpus: number; readonly memoryMb: number; readonly diskMb: number; readonly processes: number; readonly wallTimeMs?: number };
   /** Controller-owned extensions loaded at worker start, with the digest each must have. They must match the system versions in the catalog. */
   readonly protectedExtensions: readonly { readonly name: string; readonly digest: string }[];
+  /** Optional full Pi Durable runtime version set recorded for G11 upgrade/rollback & long-suspended work retention. */
+  readonly runtimeVersionSet?: EnvironmentRuntimeVersionSet;
 }
 
 export interface RevisionBody {
@@ -41,7 +53,7 @@ export interface RevisionBody {
   readonly rollbackOf?: number;
 }
 export interface EnvironmentBody { readonly agentId: string; readonly latest: number; readonly active?: number }
-export interface PinBody { readonly attemptId: string; readonly agentId: string; readonly kind: "attempt" | "checkpoint"; readonly revision: number; readonly digest: string; readonly at: string }
+export interface PinBody { readonly attemptId: string; readonly agentId: string; readonly kind: "attempt" | "checkpoint"; readonly revision: number; readonly digest: string; readonly at: string; readonly runtimeVersionSet?: EnvironmentRuntimeVersionSet }
 
 /** What the host can give, and what the controller keeps back for itself. */
 export interface HostCapacity { readonly cpus: number; readonly memoryMb: number; readonly diskMb: number; readonly processes: number; readonly reserveFraction?: number }
@@ -68,7 +80,7 @@ const sha = (v: string): string => createHash("sha256").update(v).digest("hex");
 export function checkEnvironmentManifest(value: unknown, capacity?: HostCapacity): EnvironmentManifest {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return invalid("manifest", "must be an object");
   const m = value as Record<string, unknown>;
-  onlyKnown(m, ["base", "packages", "skills", "capabilities", "configuration", "limits", "protectedExtensions"]);
+  onlyKnown(m, ["base", "packages", "skills", "capabilities", "configuration", "limits", "protectedExtensions", "runtimeVersionSet"]);
   const ref = (v: unknown, field: string, digestRequired: boolean): { name: string; version: string; digest: string } => {
     const x = v as { name?: unknown; version?: unknown; digest?: unknown };
     if (typeof v !== "object" || v === null || typeof x.name !== "string" || !NAME.test(x.name) || typeof x.version !== "string" || !VERSION.test(x.version) || typeof x.digest !== "string" || (digestRequired && !DIGEST.test(x.digest))) return invalid(field, "needs a name, an exact version and a sha256 digest");
@@ -100,9 +112,27 @@ export function checkEnvironmentManifest(value: unknown, capacity?: HostCapacity
     const x = e as { name?: unknown; digest?: unknown };
     return typeof e === "object" && e !== null && typeof x.name === "string" && /^nimblenewt\.[a-z][a-z0-9-]{0,27}$/.test(x.name) && typeof x.digest === "string" && DIGEST.test(x.digest) ? { name: x.name, digest: x.digest } : invalid(`manifest.protectedExtensions[${i}]`, "needs a system name (nimblenewt.<name>) and a sha256 digest");
   });
+  let runtimeVersionSet: EnvironmentRuntimeVersionSet | undefined;
+  if (m["runtimeVersionSet"] !== undefined) {
+    const rvs = m["runtimeVersionSet"] as Record<string, unknown>;
+    if (typeof rvs !== "object" || rvs === null || Array.isArray(rvs)) invalid("manifest.runtimeVersionSet", "must be an object");
+    onlyKnown(rvs, ["piDurableVersion", "nodeVersion", "adapterVersion", "checkpointFormat", "historyFormat", "storageMarkerFormat"]);
+    const verStr = (k: string): string => (typeof rvs[k] === "string" && VERSION.test(rvs[k] as string) ? (rvs[k] as string) : invalid(`manifest.runtimeVersionSet.${k}`, "must be a version string"));
+    const fmtInt = (k: string): number => (typeof rvs[k] === "number" && Number.isSafeInteger(rvs[k]) && (rvs[k] as number) >= 1 && (rvs[k] as number) <= 1000 ? (rvs[k] as number) : invalid(`manifest.runtimeVersionSet.${k}`, "must be a positive whole number"));
+    const historyFormat = typeof rvs["historyFormat"] === "string" && /^[a-z0-9._:-]{1,40}$/.test(rvs["historyFormat"]) ? rvs["historyFormat"] : invalid("manifest.runtimeVersionSet.historyFormat", "must be a history format identifier");
+    runtimeVersionSet = {
+      piDurableVersion: verStr("piDurableVersion"),
+      nodeVersion: verStr("nodeVersion"),
+      adapterVersion: verStr("adapterVersion"),
+      checkpointFormat: fmtInt("checkpointFormat"),
+      historyFormat,
+      storageMarkerFormat: fmtInt("storageMarkerFormat"),
+    };
+  }
   return {
     base, packages: [...packages].sort((a, b) => (a.name < b.name ? -1 : 1)), skills: [...new Set(skills)].sort(), capabilities: [...new Set(capabilities)].sort(), configuration,
     limits, protectedExtensions: [...ext].sort((a, b) => (a.name < b.name ? -1 : 1)),
+    ...(runtimeVersionSet === undefined ? {} : { runtimeVersionSet }),
   };
 }
 
@@ -263,7 +293,15 @@ export class EnvironmentService {
     const env = (await this.#runner.get("environment", derivedId("env", agentId)))?.body as unknown as EnvironmentBody | undefined;
     if (env?.active === undefined) throw new DomainError("invalid_command", `${agentId} has no active environment revision`, { field: "agentId" });
     const rev = (await this.#runner.get("environment-revision", derivedId("evr", `${agentId}|${env.active}`)))?.body as unknown as RevisionBody;
-    const pin: PinBody = { attemptId: command.attemptId, agentId, kind: command.kind, revision: env.active, digest: rev.digest, at: this.#runner.now() };
+    const pin: PinBody = {
+      attemptId: command.attemptId,
+      agentId,
+      kind: command.kind,
+      revision: env.active,
+      digest: rev.digest,
+      at: this.#runner.now(),
+      ...(rev.manifest.runtimeVersionSet === undefined ? {} : { runtimeVersionSet: rev.manifest.runtimeVersionSet }),
+    };
     const ref: AggregateRef = { kind: "environment-pin", id };
     await this.#runner.command("environment.pin", { commandId: scopedCommandId(by.id, command.commandId), actor: by.id }, async () => ({
       payload: { attemptId: command.attemptId, agentId, kind: command.kind },
