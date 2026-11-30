@@ -3551,6 +3551,8 @@ Under the authorized planning sync, read current project/issue revisions, reconc
 ### P10b — Share integrators across projects as a pool
 
 - **Parent:** N14 / AII-264.
+- **Status:** implemented; commits `7b8f12e8`; CI runs 46518222248; record [implementation-notes.md](implementation-notes.md).
+- **Progress note:** Pooled integrators across projects (integrator-wake.ts, admission/policy.ts, status-landing-capacity): free integrators take the next project with queued approved work using fresh per-project credentials and context, charge landing costs to the queued work's task, and surface visible wait reasons in landing_queue. Clause 3 resolved by owner decision (2026-11-30): the 2 reserved control places remain shared across inquiries, reviews, and landing, with queued landing prioritized ahead of queued inquiries/reviews while preserving anti-starvation patience (landing-p10b.test.ts across all 4 backends). Exhaustive CI 46518222248 23/23 green.
 - **Blockers:** P10, H03, A10b, R05.
 - **Deliverable:** Free integrators take the next project with queued work; another is woken through admission and budget, with reserved capacity.
 - **Acceptance and verification:** Credentials and context are fresh per project (no data crosses between projects, test); a full queue of author attempts does not starve landing; when no capacity is left, work waits with a visible reason.
