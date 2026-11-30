@@ -103,7 +103,7 @@ const STATUS: Partial<Record<DomainErrorCode, number>> = { invalid_command: 400,
 const VIEWS: Readonly<Record<string, readonly { readonly key: string; readonly op: string; readonly args: Record<string, unknown> }[]>> = {
   status: [{ key: "overview", op: "status.ask", args: { request: { kind: "overview", limit: 20 } } }],
   "needs-you": [{ key: "needsYou", op: "status.ask", args: { request: { kind: "needs_you", limit: 20 } } }],
-  blockers: [{ key: "needsYou", op: "status.ask", args: { request: { kind: "needs_you", limit: 20 } } }, { key: "attention", op: "status.attention", args: { limit: 20 } }],
+  blockers: [{ key: "needsYou", op: "status.ask", args: { request: { kind: "needs_you", limit: 20 } } }, { key: "attention", op: "status.attention", args: { limit: 20 } }, { key: "meetingWaiting", op: "meeting.floor.needs-you", args: { limit: 20 } }],
   cost: [{ key: "usage", op: "budget.usage", args: {} }, { key: "pending", op: "budget.pending", args: {} }],
   // The approval load, the standing-rule proposals still open and the derived-profile question (cards A07b, A07c, U08): all owner only.
   approvals: [{ key: "load", op: "approval.load", args: { days: 7 } }, { key: "proposals", op: "approval.proposals", args: { state: "open" } }, { key: "suggestion", op: "approval.suggestion", args: {} }],

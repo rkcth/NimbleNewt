@@ -854,3 +854,19 @@ test("K07: Operations admin page renders maintenance windows, quarantined releas
   assert.equal((posts[0]!.body as { windowId: string }).windowId, "rwin-1111222233334444");
   assert.deepEqual(page.doc.violations, []);
 });
+
+test("M05: Blockers page shows whether an active meeting waits on a person, agent, or tool", async () => {
+  const page = boot({
+    blockers: {
+      needsYou: { item: { summary: "Nothing waiting." } },
+      attention: { items: [] },
+      meetingWaiting: { item: { lines: [{ text: "Meeting rec-1: waiting on agent:ann (round 1 statement)" }, { text: "Meeting rec-2: waiting on person owner:rob (inquiry period)" }] } },
+    },
+  });
+  const blk = await open(page, "blockers");
+  const full = text(blk);
+  assert.match(full, /Meetings waiting on a person, agent or tool/);
+  assert.match(full, /waiting on agent:ann/);
+  assert.match(full, /waiting on person owner:rob/);
+  assert.deepEqual(page.doc.violations, []);
+});

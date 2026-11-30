@@ -89,7 +89,7 @@ export interface DeskState {
   /** The members whose desks were read; each is asked for a correction once it is in the room. */
   readonly readOwners: readonly string[];
   /** The text of the files just read (redacted), kept only between the read and the chair's choice of excerpts. */
-  readonly pending: readonly { readonly id: string; readonly owner: string; readonly title: string; readonly text: string }[];
+  readonly pending: readonly { readonly id: string; readonly owner: string; readonly title: string; readonly text: string; readonly revision?: number }[];
 }
 
 export interface TurnLog {

@@ -751,6 +751,15 @@ export const APP_JS = String.raw`(function (root) {
       else table(a, 'Work that needs a person\'s eye', ['What', 'Task', 'State', 'Since', 'Detail'], items.map(function (i) { i = obj(i) || {}; return [String(i.kind || '').replace(/_/g, ' '), i.title, i.taskState, i.at, i.summary]; }));
       if (att && att.scanLimited) note(a, 'The search stopped early: ask the chat for more.');
     }
+    if (parts.meetingWaiting) {
+      var mw = region(box, 'Meetings waiting on a person, agent or tool');
+      if (obj(parts.meetingWaiting) && parts.meetingWaiting.error) mw.appendChild(el('p', 'error', 'Could not load: ' + clip(parts.meetingWaiting.error.message || parts.meetingWaiting.error.code, 300)));
+      else {
+        var mlines = linesOf(parts.meetingWaiting);
+        if (!mlines.length) note(mw, 'No active meeting is waiting.');
+        mlines.slice(0, 60).forEach(function (l) { mw.appendChild(el('div', 'card-line', clip(l, 400))); });
+      }
+    }
   }
   // ---- the settings and administration pages (card U08) -------------------------------------------------------------------------------
   // One tab, ten sections. Every section reads what the chat and the API also read and change, owner only, and draws it field by field as text. An edit is never made by the page itself: it is an outbox item that

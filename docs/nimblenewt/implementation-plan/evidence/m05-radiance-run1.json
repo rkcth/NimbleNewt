@@ -1,0 +1,194 @@
+{
+ "card": "M05",
+ "ranAt": "2026-11-30T04:51:59.266Z",
+ "model": "qwen3.8-flash-next-iq4r",
+ "recordId": "mrc-2qtt2oyp6lgngjc2zfd2",
+ "motionId": "mmo-vamfssb373wfkl6yhlrh",
+ "finalStage": "concluded",
+ "finalMotionState": "adopted",
+ "ticks": 116,
+ "waitingBeforeSummary": null,
+ "waitingAfterSummary": null,
+ "totalCalls": 22,
+ "totalInputTokens": 23953,
+ "totalOutputTokens": 2902,
+ "totalCachedTokens": 4096,
+ "calls": [
+  {
+   "kind": "owner-answer",
+   "agent": "agent:ann",
+   "inputTokens": 269,
+   "outputTokens": 281,
+   "cachedTokens": 0,
+   "wallMs": 1640
+  },
+  {
+   "kind": "blind-statement",
+   "agent": "agent:bob",
+   "inputTokens": 220,
+   "outputTokens": 234,
+   "cachedTokens": 0,
+   "wallMs": 1546
+  },
+  {
+   "kind": "blind-statement",
+   "agent": "agent:ann",
+   "inputTokens": 220,
+   "outputTokens": 220,
+   "cachedTokens": 0,
+   "wallMs": 1550
+  },
+  {
+   "kind": "blind-statement",
+   "agent": "agent:cat",
+   "inputTokens": 220,
+   "outputTokens": 228,
+   "cachedTokens": 0,
+   "wallMs": 1634
+  },
+  {
+   "kind": "chair-notes",
+   "agent": "agent:cat",
+   "inputTokens": 964,
+   "outputTokens": 266,
+   "cachedTokens": 0,
+   "wallMs": 1385
+  },
+  {
+   "kind": "chair-questions",
+   "agent": "agent:cat",
+   "inputTokens": 1288,
+   "outputTokens": 129,
+   "cachedTokens": 0,
+   "wallMs": 869
+  },
+  {
+   "kind": "chair-answer",
+   "agent": "agent:ann",
+   "inputTokens": 1075,
+   "outputTokens": 95,
+   "cachedTokens": 0,
+   "wallMs": 795
+  },
+  {
+   "kind": "chair-answer",
+   "agent": "agent:bob",
+   "inputTokens": 1159,
+   "outputTokens": 83,
+   "cachedTokens": 0,
+   "wallMs": 573
+  },
+  {
+   "kind": "chair-summary",
+   "agent": "agent:cat",
+   "inputTokens": 1283,
+   "outputTokens": 399,
+   "cachedTokens": 0,
+   "wallMs": 1709
+  },
+  {
+   "kind": "statement",
+   "agent": "agent:ann",
+   "inputTokens": 1581,
+   "outputTokens": 247,
+   "cachedTokens": 0,
+   "wallMs": 1449
+  },
+  {
+   "kind": "statement",
+   "agent": "agent:bob",
+   "inputTokens": 1742,
+   "outputTokens": 223,
+   "cachedTokens": 0,
+   "wallMs": 1258
+  },
+  {
+   "kind": "statement",
+   "agent": "agent:cat",
+   "inputTokens": 1895,
+   "outputTokens": 206,
+   "cachedTokens": 0,
+   "wallMs": 1132
+  },
+  {
+   "kind": "objection",
+   "agent": "agent:bob",
+   "inputTokens": 537,
+   "outputTokens": 29,
+   "cachedTokens": 0,
+   "wallMs": 453
+  },
+  {
+   "kind": "objection",
+   "agent": "agent:ann",
+   "inputTokens": 537,
+   "outputTokens": 32,
+   "cachedTokens": 0,
+   "wallMs": 476
+  },
+  {
+   "kind": "objection",
+   "agent": "agent:cat",
+   "inputTokens": 537,
+   "outputTokens": 32,
+   "cachedTokens": 0,
+   "wallMs": 509
+  },
+  {
+   "kind": "chair-ruling",
+   "agent": "agent:cat",
+   "inputTokens": 2092,
+   "outputTokens": 68,
+   "cachedTokens": 0,
+   "wallMs": 606
+  },
+  {
+   "kind": "objection",
+   "agent": "agent:cat",
+   "inputTokens": 548,
+   "outputTokens": 4,
+   "cachedTokens": 0,
+   "wallMs": 328
+  },
+  {
+   "kind": "objection",
+   "agent": "agent:ann",
+   "inputTokens": 548,
+   "outputTokens": 4,
+   "cachedTokens": 0,
+   "wallMs": 330
+  },
+  {
+   "kind": "objection",
+   "agent": "agent:bob",
+   "inputTokens": 548,
+   "outputTokens": 8,
+   "cachedTokens": 0,
+   "wallMs": 349
+  },
+  {
+   "kind": "ballot",
+   "agent": "agent:ann",
+   "inputTokens": 2230,
+   "outputTokens": 36,
+   "cachedTokens": 0,
+   "wallMs": 567
+  },
+  {
+   "kind": "ballot",
+   "agent": "agent:bob",
+   "inputTokens": 2230,
+   "outputTokens": 37,
+   "cachedTokens": 2048,
+   "wallMs": 213
+  },
+  {
+   "kind": "ballot",
+   "agent": "agent:cat",
+   "inputTokens": 2230,
+   "outputTokens": 41,
+   "cachedTokens": 2048,
+   "wallMs": 263
+  }
+ ]
+}

@@ -831,7 +831,7 @@ export class MeetingFloorService {
           const picks = reply.items[1] === undefined ? undefined : parseJsonObject(reply.items[1].text);
           const want = Array.isArray(picks?.["read"]) ? (picks!["read"] as unknown[]).filter((x): x is string => typeof x === "string").slice(0, FLOOR_LIMITS.deskRead) : [];
           const chairP = chair === undefined ? undefined : await this.#voterPrincipal(chair);
-          const read: string[] = []; const refused: { id: string; why: string }[] = []; const pending: { id: string; owner: string; title: string; text: string }[] = [];
+          const read: string[] = []; const refused: { id: string; why: string }[] = []; const pending: { id: string; owner: string; title: string; text: string; revision?: number }[] = [];
           for (const id of [...new Set(want)]) {
             const o = offered.find((x) => x.id === id);
             if (o === undefined || !DESK_ID.test(id)) { refused.push({ id: String(id).slice(0, 40), why: "not a file the controller offered" }); continue; }
@@ -840,7 +840,7 @@ export class MeetingFloorService {
               const r = await this.#deps.deskReads.read(chairP, { commandId: `fl-${base(recordId)}-${unit.id}-r-${id.slice(4, 14)}`, meetingRecordId: recordId, deskRecordId: id });
               if (r.record === undefined) { refused.push({ id, why: "already read in an earlier attempt; the text is not returned twice" }); continue; }
               read.push(id);
-              pending.push({ id, owner: o.owner, title: o.title, text: recordText(r.record.body, 3000) });
+              pending.push({ id, owner: o.owner, title: o.title, text: recordText(r.record.body, 3000), revision: r.record.revision });
             } catch (error) { refused.push({ id, why: error instanceof DomainError ? error.code : "failed" }); }
           }
           fx["read"] = read; fx["refused"] = refused; fx["pending"] = pending;
@@ -854,7 +854,7 @@ export class MeetingFloorService {
           for (const e of ex) {
             const f = b.desk.pending.find((x) => x.id === e["file"]);
             if (f === undefined || !quoteOccurs(e["quote"], f.text)) { rejected += 1; continue; }
-            if (chair !== undefined) await this.#say(recordId, unit, `x${n}`, chair, `[From ${f.owner}'s desk, read by the chair read-only, file ${f.title} (${f.id}), UNVERIFIED by ${f.owner}] "${recordText(String(e["quote"]), 400)}"${typeof e["bears_on"] === "string" ? ` (${recordText(e["bears_on"], 200)})` : ""}`);
+            if (chair !== undefined) await this.#say(recordId, unit, `x${n}`, chair, `[From ${f.owner}'s desk, read by the chair read-only, file ${f.title} (${f.id}${f.revision === undefined ? "" : `, rev ${f.revision}`}), UNVERIFIED by ${f.owner}] "${recordText(String(e["quote"]), 400)}"${typeof e["bears_on"] === "string" ? ` (${recordText(e["bears_on"], 200)})` : ""}`);
             n += 1;
             if (!quoted.includes(f.id)) quoted.push(f.id);
           }
@@ -1009,7 +1009,7 @@ export class MeetingFloorService {
         const read = (fx["read"] as string[] | undefined) ?? [];
         const pending = (fx["pending"] as FloorBody["desk"]["pending"] | undefined) ?? [];
         n = this.#popBetween(n, "desk-offer");
-        n = { ...n, desk: { ...n.desk, offered: (fx["offered"] as FloorBody["desk"]["offered"] | undefined) ?? [], filesRead: [...n.desk.filesRead, ...read], refused: [...n.desk.refused, ...((fx["refused"] as { id: string; why: string }[] | undefined) ?? [])], pending, readOwners: [...new Set([...n.desk.readOwners, ...pending.map((p) => p.owner)])] } };
+        n = { ...n, chairQuestionsAsked: n.chairQuestionsAsked + read.length, desk: { ...n.desk, offered: (fx["offered"] as FloorBody["desk"]["offered"] | undefined) ?? [], filesRead: [...n.desk.filesRead, ...read], refused: [...n.desk.refused, ...((fx["refused"] as { id: string; why: string }[] | undefined) ?? [])], pending, readOwners: [...new Set([...n.desk.readOwners, ...pending.map((p) => p.owner)])] } };
         if (pending.length > 0 && n.between !== undefined) n = { ...n, between: { ...n.between, todo: ["desk-excerpts", ...n.between.todo] } };
         return n;
       }
