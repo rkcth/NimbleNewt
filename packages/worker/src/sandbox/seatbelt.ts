@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import type { BackendHealth, GuestView, SandboxBackend, SpawnPlan } from "./backend.js";
 import { SandboxError } from "./errors.js";
 import { cachedLibraryReads } from "./libraries.js";
+import { MACOS_RELAY_SOCKET_ENV, MACOS_RELAY_TOKEN_ENV, validateMacOsRelaySocketPath } from "./macos-network-relay.js";
 import { normalizeRecipe, type NormalizedRecipe } from "./recipe.js";
 
 const run = promisify(execFile);
@@ -18,6 +19,13 @@ const SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
  */
 export const SEATBELT_REFUSED_ROUTE = "route: the macOS (Seatbelt) backend gives an agent no route out in this release (the sandbox shares this machine's loopback, so a proxy there would be open to other processes); a task that needs the web or a local server waits for a Linux host";
 
+export interface SeatbeltNetworkRelayConfig {
+  /** Absolute path to the per-run Unix domain socket inside the agent's run directory (card H12v). */
+  readonly socketPath: string;
+  /** Optional per-run secret bearer token passed only in the sandboxed process environment. */
+  readonly token?: string;
+}
+
 export interface SeatbeltOptions {
   /** The program, as an absolute path. Default: `/usr/bin/sandbox-exec`. */
   readonly executable?: string;
@@ -25,15 +33,23 @@ export interface SeatbeltOptions {
   readonly libraryReads?: (program: string, alreadyReadable: readonly string[], writable: readonly string[]) => string[];
   /** Extra prefixes (beyond Homebrew's and the program's own install root) a dependent library may live under. Used by the default `libraryReads`. */
   readonly libraryPrefixes?: readonly string[];
+  /**
+   * Card H12v: Explicit per-run Unix-socket network relay configuration.
+   * When absent, routed recipes are refused with `SEATBELT_REFUSED_ROUTE` (preserving H12i).
+   * When present, routed recipes allow outbound connections ONLY to this exact Unix-socket path
+   * while keeping all other network denied.
+   */
+  readonly networkRelay?: SeatbeltNetworkRelayConfig;
 }
 
 /**
  * The deny-by-default profile. Paths are never written into it: they are passed as parameters (`-D`) and read with `(param ...)`, so no path can alter the profile. Reading the system
- * (programs, libraries, the dynamic linker's cache) is allowed; reading and writing the user's files is allowed only in the agent's own directories; network is denied; the agent's
- * protected names are read-only on top of its checkout. Looking at a file's existence and size (file-read-metadata) is allowed everywhere, because path lookup needs it: denied paths are
- * therefore visible but unreadable, one of the stated differences from Linux.
+ * (programs, libraries, the dynamic linker's cache) is allowed; reading and writing the user's files is allowed only in the agent's own directories; network is denied (except, when a
+ * routed recipe has an explicit H12v Unix-socket relay configured, outbound connections to that exact literal Unix socket); the agent's protected names are read-only on top of its
+ * checkout. Looking at a file's existence and size (file-read-metadata) is allowed everywhere, because path lookup needs it: denied paths are therefore visible but unreadable, one of
+ * the stated differences from Linux.
  */
-export function profileFor(recipe: NormalizedRecipe, libraryReads: readonly string[] = []): string {
+export function profileFor(recipe: NormalizedRecipe, libraryReads: readonly string[] = [], relaySocketPath?: string): string {
   const lines = [
     "(version 1)",
     "(deny default)",
@@ -59,16 +75,21 @@ export function profileFor(recipe: NormalizedRecipe, libraryReads: readonly stri
   libraryReads.forEach((_p, i) => lines.push(`(allow file-read* (literal (param "LIB${i}")))`));
   recipe.protectedSubpaths.forEach((_n, i) => lines.push(`(deny file-write* (subpath (param "PROT${i}")))`));
   lines.push("(deny network*)");
+  if (recipe.route !== undefined && relaySocketPath !== undefined) {
+    // Card H12v: SBPL is last-match-wins, so this allows ONLY outbound connections to the exact per-run Unix socket while keeping all other network denied.
+    lines.push('(allow network-outbound (remote unix-socket (path-literal (param "RELAY_SOCK"))))');
+  }
   return lines.join("\n");
 }
 
 /** Everything the launcher parameterises: names to host paths. */
-function parameters(recipe: NormalizedRecipe, tmp: string, libraryReads: readonly string[]): [string, string][] {
+function parameters(recipe: NormalizedRecipe, tmp: string, libraryReads: readonly string[], relaySocketPath?: string): [string, string][] {
   return [
     ["WORK", recipe.workdir], ["HOME", recipe.home], ["SCRATCH", recipe.scratch], ["TMP", tmp],
     ...recipe.readOnly.map((m, i) => [`RO${i}`, m.host] as [string, string]),
     ...recipe.protectedSubpaths.map((name, i) => [`PROT${i}`, join(recipe.workdir, name)] as [string, string]),
     ...libraryReads.map((p, i) => [`LIB${i}`, p] as [string, string]),
+    ...(recipe.route !== undefined && relaySocketPath !== undefined ? ([["RELAY_SOCK", relaySocketPath]] as [string, string][]) : []),
   ];
 }
 
@@ -80,9 +101,15 @@ function parameters(recipe: NormalizedRecipe, tmp: string, libraryReads: readonl
 export function seatbeltBackend(options: SeatbeltOptions = {}): SandboxBackend {
   const executable = options.executable ?? "/usr/bin/sandbox-exec";
   const libraryReadsOf = options.libraryReads ?? (process.platform === "darwin" ? cachedLibraryReads(undefined, options.libraryPrefixes ?? []) : () => []);
+  const relay = options.networkRelay;
+  if (relay !== undefined) validateMacOsRelaySocketPath(relay.socketPath);
   const tmpOf = (recipe: NormalizedRecipe): string => join(recipe.scratch, ".tmp");
 
   const plan = (recipe: NormalizedRecipe, command: readonly string[]): SpawnPlan => {
+    if (recipe.route !== undefined && relay === undefined) {
+      throw new SandboxError("invalid_recipe", SEATBELT_REFUSED_ROUTE);
+    }
+    const relaySocketPath = recipe.route !== undefined && relay !== undefined ? validateMacOsRelaySocketPath(relay.socketPath) : undefined;
     const tmp = tmpOf(recipe);
     // Created here, outside the sandbox, as the service user: it must be a plain directory, never a link someone left in the agent's scratch.
     let existing;
@@ -103,13 +130,17 @@ export function seatbeltBackend(options: SeatbeltOptions = {}): SandboxBackend {
     const program = command[0];
     const libs = program !== undefined && program.startsWith("/") ? libraryReadsOf(program, [recipe.workdir, recipe.home, recipe.scratch, ...recipe.readOnly.map((m) => m.host)], [recipe.workdir, recipe.home, recipe.scratch]) : [];
     const args: string[] = [];
-    for (const [name, value] of parameters(recipe, tmp, libs)) args.push("-D", `${name}=${value}`);
-    args.push("-p", profileFor(recipe, libs), ...command);
-    return { file: executable, args, env: { ...recipe.env, HOME: recipe.home, PATH: SYSTEM_PATH, TMPDIR: tmp }, cwd: recipe.workdir };
+    for (const [name, value] of parameters(recipe, tmp, libs, relaySocketPath)) args.push("-D", `${name}=${value}`);
+    args.push("-p", profileFor(recipe, libs, relaySocketPath), ...command);
+    const relayEnv: Record<string, string> = relaySocketPath !== undefined
+      ? { [MACOS_RELAY_SOCKET_ENV]: relaySocketPath, ...(relay?.token !== undefined ? { [MACOS_RELAY_TOKEN_ENV]: relay.token } : {}) }
+      : {};
+    return { file: executable, args, env: { ...recipe.env, HOME: recipe.home, PATH: SYSTEM_PATH, TMPDIR: tmp, ...relayEnv }, cwd: recipe.workdir };
   };
 
   return {
     name: "seatbelt",
+    ...(relay !== undefined ? { privateNetwork: true } : {}),
     routeRefusal: SEATBELT_REFUSED_ROUTE,
     plan,
     guestView: (recipe): GuestView => ({ workdir: recipe.workdir, home: recipe.home, scratch: recipe.scratch, tmp: tmpOf(recipe), inputs: recipe.readOnly.map((m) => ({ host: m.host, guest: m.host })) }),
