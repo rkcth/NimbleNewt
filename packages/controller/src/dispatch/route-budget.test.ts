@@ -203,5 +203,5 @@ test("the attempt's kind may be a function asked at each call: a change applies 
   // The endpoint's own kind wins over the attempt's.
   const own = new ModelRelay({ endpoint: () => ({ url: "http://vllm.internal/v1", kind: "radiance" }), fetch: async (_i, init) => { bodies.push(Buffer.from(init!.body as Buffer).toString("utf8")); return new Response("{}", { status: 200 }); } });
   await own.forAttempt({ route: "localp/small", kind: async () => "llama-cpp", budget: () => ({ maxTokens: 4000, reasoningTokens: 100 }) }).relay(call("chat/completions", PI_BODY));
-  assert.deepEqual(JSON.parse(bodies[4]!), { ...PI_BODY, max_tokens: 4000, thinking_token_budget: 100 });
+  assert.deepEqual(JSON.parse(bodies[4]!), { ...PI_BODY, max_tokens: 4000, thinking_token_budget: 100, control_vector: "auto" });
 });
