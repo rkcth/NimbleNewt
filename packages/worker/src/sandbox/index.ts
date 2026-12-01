@@ -27,6 +27,33 @@ export { SandboxLauncher, type Capacity, type LaunchRecord, type LaunchRequest, 
 export { listQuarantined, quarantine, readQuarantined, type QuarantineHooks, type QuarantineRecord } from "./quarantine.js";
 export { DEFAULT_HEADROOM, LIMIT_BOUNDS, checkHeadroom, checkLimits, detectLimitCapabilities, limitedPlan, type Headroom, type LimitCapabilities, type LimitEnforcement, type LimitName, type LimitedPlan, type ResourceLimits } from "./limits.js";
 export { windowsNativeBackend, windowsDefaultBackend, unavailableNative, PROBE_SCRIPT, type WindowsNativeOptions } from "./windows-native.js";
+export {
+  createWindowsNetworkRelay,
+  createWindowsRelayClient,
+  buildWindowsPipeSddl,
+  applyWindowsPipeSecurity,
+  formatWindowsRelayPipePath,
+  validateWindowsRelayPipePath,
+  isAppContainerProfileSid,
+  isHostOwnerSid,
+  APPLY_PIPE_SDDL_SCRIPT,
+  WINDOWS_RELAY_DEFAULTS,
+  WINDOWS_RELAY_PIPE_ENV,
+  WINDOWS_RELAY_PIPE_MAX_CHARS,
+  WINDOWS_RELAY_PIPE_PREFIX,
+  WINDOWS_RELAY_TOKEN_ENV,
+  type WindowsNativeNetworkRelayConfig,
+  type WindowsNetworkRelay,
+  type WindowsNetworkRelayOptions,
+  type WindowsPeerAuthorizer,
+  type WindowsPipeSecurityApplier,
+  type WindowsPipeSecurityDescriptor,
+  type WindowsRelayClient,
+  type WindowsRelayClientOptions,
+  type WindowsRelayConnectResult,
+  type WindowsRelayHttpResponse,
+  type WindowsRelayRefusalEvent,
+} from "./windows-network-relay.js";
 export { NATIVE_BACKEND_NAME, NATIVE_MODE, NODE_PRESERVE_OPTIONS, LPAC_CAPABILITIES, REFUSED_ROUTE, FAILURE_PREFIX, checkNativeRecipe, grantsFor, launcherArgs, nativeEnv, programPath, quoteWindowsArg, commandLine, parseLauncherLine, WINDOW_STATION_MODES, isWindowStationMode, type WindowStationMode, type NativeFailure, type NativeGrant, type NativeSettings, type ContainerKind } from "./windows-native-plan.js";
 export { runNativeJob, sweepLeftovers, sweepLeftoversLocked, revokeAndReadBack, readRecord, type NativeHost, type NativeJob, type RunRecord } from "./windows-native-job.js";
 export { nativeRealHost } from "./windows-native-real.js";

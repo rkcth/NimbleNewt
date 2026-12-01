@@ -14,6 +14,10 @@ import {
   checkNativeRecipe, checkProgramFolder, grantsFor, isWindowStationMode, launcherArgs, nativeEnv, newRunProfileName, programPath,
   type ContainerKind, type NativeSettings,
 } from "./windows-native-plan.js";
+import {
+  WINDOWS_RELAY_PIPE_ENV, WINDOWS_RELAY_TOKEN_ENV, isAppContainerProfileSid, validateWindowsRelayPipePath,
+  type WindowsNativeNetworkRelayConfig,
+} from "./windows-network-relay.js";
 import { checkWindowsHostPath, overlapsWin } from "./windows-paths.js";
 
 export interface WindowsNativeOptions {
@@ -45,6 +49,14 @@ export interface WindowsNativeOptions {
   readonly requireNtfs?: boolean;
   /** Bounds of the controller's channel for a streamed run (card A03b, slice 4). Defaults: `FILE_CHANNEL_DEFAULTS`. Tests use small ones. */
   readonly channelLimits?: Partial<Pick<ChannelJob, "maxBytes" | "maxFrames" | "maxPayload" | "windowBytes" | "heartbeatMs" | "stallMs">>;
+  /**
+   * Card H12w: Explicit per-run SID-restricted Windows named-pipe network relay configuration.
+   * When absent, routed recipes are refused with `REFUSED_ROUTE` (preserving H12i).
+   * When present, routed recipes pass `NIMBLENEWT_RELAY_PIPE` and `NIMBLENEWT_RELAY_TOKEN` into
+   * the AppContainer while keeping zero network capability and zero loopback exemption, and
+   * `release()` closes the pipe when the run ends or is stopped.
+   */
+  readonly networkRelay?: WindowsNativeNetworkRelayConfig;
 }
 
 const bad = (message: string): never => { throw new SandboxError("invalid_recipe", message); };
@@ -112,6 +124,13 @@ export function windowsNativeBackend(options: WindowsNativeOptions): SandboxBack
   };
   for (const f of settings.programFolders) for (const g of [controlDir, probeDir]) if (overlapsWin(f, g)) bad(`program folder ${f} overlaps the supervisor's or the probe's folder ${g}`);
   const requireNtfs = options.requireNtfs ?? true;
+  const relay = options.networkRelay;
+  if (relay !== undefined) {
+    validateWindowsRelayPipePath(relay.pipePath);
+    if (relay.appContainerSid !== undefined && !isAppContainerProfileSid(relay.appContainerSid)) {
+      bad(`networkRelay.appContainerSid: must be a specific per-run AppContainer SID (S-1-15-2-...), not ${String(relay.appContainerSid)}`);
+    }
+  }
   let lastHealthy = 0;
 
   const guestView = (recipe: NormalizedRecipe): GuestView => ({ workdir: recipe.workdir, home: recipe.home, scratch: recipe.scratch, tmp: recipe.scratch, inputs: recipe.readOnly.map((m) => ({ host: m.host, guest: m.host })) });
@@ -129,7 +148,7 @@ export function windowsNativeBackend(options: WindowsNativeOptions): SandboxBack
   };
 
   const buildJob = (recipe: NormalizedRecipe, command: readonly string[], runId: string, jobDir: string, settingsNow: NativeSettings = settings, interactive = false): NativeJob => {
-    checkNativeRecipe(recipe, settingsNow, supervisor, env, (p) => host.isLinkOrJunction(p));
+    checkNativeRecipe(recipe, settingsNow, supervisor, env, (p) => host.isLinkOrJunction(p), relay !== undefined);
     const program = command[0];
     if (program === undefined) return bad("command: a program is needed");
     const exe = programPath(recipe, program, settingsNow.systemRoot);
@@ -139,8 +158,12 @@ export function windowsNativeBackend(options: WindowsNativeOptions): SandboxBack
     const profile = runProfileFor(settingsNow, newRunProfileName());
     const channel = interactive ? channelFor(recipe, runId) : undefined;
     const childEnv = nativeEnv(recipe, settingsNow, (h) => host.isDirectory(h));
-    // Set last: nothing the recipe says can name another file for the worker's channel.
+    // Set last: nothing the recipe says can name another file for the worker's channel or spoof the H12w relay pipe/token.
     if (channel !== undefined) Object.assign(childEnv, { [FILE_CHANNEL_ENV.inbox]: channel.inbox, [FILE_CHANNEL_ENV.outbox]: channel.outbox, [FILE_CHANNEL_ENV.maxBytes]: String(channel.maxBytes), [FILE_CHANNEL_ENV.maxPayload]: String(channel.maxPayload), [FILE_CHANNEL_ENV.stallMs]: String(channel.stallMs) });
+    if (recipe.route !== undefined && relay !== undefined) {
+      childEnv[WINDOWS_RELAY_PIPE_ENV] = validateWindowsRelayPipePath(relay.pipePath);
+      if (relay.token !== undefined) childEnv[WINDOWS_RELAY_TOKEN_ENV] = relay.token;
+    }
     return {
       version: 1, runId, settings: settingsNow, grants, args: launcherArgs(recipe, exe, command.slice(1), settingsNow, grants, files, childEnv, profile), files, workdir: recipe.workdir, profile,
       claim: [recipe.workdir, recipe.home, recipe.scratch],
@@ -150,7 +173,7 @@ export function windowsNativeBackend(options: WindowsNativeOptions): SandboxBack
 
   const plan = (recipe: NormalizedRecipe, command: readonly string[], runId?: string, planOptions?: PlanOptions): SpawnPlan => {
     if (host.platform !== "win32") throw new SandboxError("unavailable", "the native Windows launcher exists only on Windows");
-    if (recipe.route !== undefined) bad(REFUSED_ROUTE);
+    if (recipe.route !== undefined && relay === undefined) bad(REFUSED_ROUTE);
     const id = runId !== undefined && /^[A-Za-z0-9-]{8,64}$/.test(runId) ? runId : randomUUID();
     const jobDir = `${jobsDir(settings)}\\${id}`;
     const job = buildJob(recipe, command, id, jobDir, settings, planOptions?.interactive === true);
@@ -243,7 +266,9 @@ export function windowsNativeBackend(options: WindowsNativeOptions): SandboxBack
     // controller's lines through two files (windows-native-channel.ts; card A03b, slice 4). True because that relay is wired end to end through `runNativeJob` and tested with a simulated launcher; how a REAL
     // container treats the files (its read and append access, sharing, caching) is not measured.
     interactiveInput: true,
-    // No route in this release (card H12i, decision 3 of 2026-11-25): the launcher refuses a routed recipe before planning, in these words (the plan and the recipe check refuse it too).
+    // Card H12w: when an explicit SID-restricted named-pipe relay is configured, the launcher accepts routed recipes while keeping zero network capability and zero loopback exemption.
+    // Without it (H12i, decision 3 of 2026-11-25), the launcher refuses a routed recipe before planning, in REFUSED_ROUTE words.
+    ...(relay !== undefined ? { privateNetwork: true } : {}),
     routeRefusal: REFUSED_ROUTE,
     plan,
     guestView,
@@ -253,7 +278,14 @@ export function windowsNativeBackend(options: WindowsNativeOptions): SandboxBack
       nativeMode: NATIVE_MODE,
       strength: "process-level, weaker than Linux",
       container: container === "lpac" ? `lpac (capabilities: ${LPAC_CAPABILITIES.join(", ")}; no network capability)` : "appcontainer (no capability)",
-      network: "none (no network capability, no loopback exemption)",
+      network: relay === undefined
+        ? "none (no network capability, no loopback exemption)"
+        : "none (no network capability, no loopback exemption; outbound route via SID-restricted named-pipe relay)",
+      ...(relay === undefined ? {} : {
+        networkCapability: "none",
+        loopbackExemption: "false",
+        networkRelay: "named-pipe (SID-restricted DACL + per-run bearer token)",
+      }),
       jobLimits: `kill-on-close, memory ${memoryMb} MB, ${activeProcesses} active processes`,
       standardHandles: "files (never the NUL device, never a pipe made inside the container)",
       grants: "the run's own container SID only; task folders required, program folders soft (a refused one is recorded)",
@@ -278,10 +310,16 @@ export function windowsNativeBackend(options: WindowsNativeOptions): SandboxBack
       return times;
     },
     async release(spawnPlan: SpawnPlan): Promise<void> {
-      const jobDir = spawnPlan.env["NIMBLENEWT_NATIVE_JOB"];
-      if (jobDir === undefined || !overlapsWin(jobDir, jobsDir(settings)) || jobDir === jobsDir(settings)) return;
-      const result = await sweepLeftoversLocked(host, settings, jobDir);
-      if (result.problems.length > 0) throw new Error(`native Windows cleanup incomplete: ${result.problems.join("; ")}`);
+      try {
+        const jobDir = spawnPlan.env["NIMBLENEWT_NATIVE_JOB"];
+        if (jobDir === undefined || !overlapsWin(jobDir, jobsDir(settings)) || jobDir === jobsDir(settings)) return;
+        const result = await sweepLeftoversLocked(host, settings, jobDir);
+        if (result.problems.length > 0) throw new Error(`native Windows cleanup incomplete: ${result.problems.join("; ")}`);
+      } finally {
+        if (relay?.close !== undefined) {
+          await relay.close("run ended");
+        }
+      }
     },
   };
 }

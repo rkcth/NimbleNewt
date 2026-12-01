@@ -102,12 +102,12 @@ export interface NativeFolders {
 }
 
 /**
- * Checks a recipe for the native backend and returns nothing: it throws a typed `invalid_recipe` refusal. A recipe with a route is refused here (the first release gives Windows agents no
- * route), every host folder is a local, normalised path and none overlaps another or the supervisor's own folders.
+ * Checks a recipe for the native backend and returns nothing: it throws a typed `invalid_recipe` refusal. A recipe with a route is refused here unless an H12w named-pipe relay is configured
+ * (`allowRoute = true`), every host folder is a local, normalised path and none overlaps another or the supervisor's own folders.
  */
-export function checkNativeRecipe(recipe: NormalizedRecipe, settings: NativeSettings, supervisor: NativeFolders, env: (name: string) => string | undefined, isLink: (path: string) => boolean): void {
+export function checkNativeRecipe(recipe: NormalizedRecipe, settings: NativeSettings, supervisor: NativeFolders, env: (name: string) => string | undefined, isLink: (path: string) => boolean, allowRoute = false): void {
   if (recipe.mode !== "sandboxed") bad("the native backend runs sandboxed recipes only");
-  if (recipe.route !== undefined) bad(REFUSED_ROUTE);
+  if (recipe.route !== undefined && !allowRoute) bad(REFUSED_ROUTE);
   if (recipe.network !== "none") bad(`network: only "none" is supported`);
   const writable: [string, string][] = [["workdir", checkWindowsHostPath("workdir", recipe.workdir, env)], ["home", checkWindowsHostPath("home", recipe.home, env)], ["scratch", checkWindowsHostPath("scratch", recipe.scratch, env)]];
   const inputs: [string, string][] = recipe.readOnly.map((m, i) => [`readOnly[${i}]`, checkProgramFolder(`readOnly[${i}].host`, m.host)]);
