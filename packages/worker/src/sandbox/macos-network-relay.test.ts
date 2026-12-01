@@ -21,7 +21,11 @@ import { normalizeRecipe, type SandboxRecipe } from "./recipe.js";
 import { profileFor, SEATBELT_REFUSED_ROUTE, seatbeltBackend } from "./seatbelt.js";
 
 const onMac = process.platform === "darwin";
-const root = realpathSync(mkdtempSync(join(tmpdir(), "nn-h12v-")));
+const onWin = process.platform === "win32";
+// On macOS, os.tmpdir() (/var/folders/.../T -> /private/var/folders/.../T) is ~57 bytes, which leaves
+// too little headroom under macOS's 103-byte sockaddr_un.sun_path limit. Use /tmp (/private/tmp) on POSIX.
+const tempBase = onWin ? tmpdir() : "/tmp";
+const root = realpathSync(mkdtempSync(join(tempBase, "h12v-")));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 let dirSeq = 0;
@@ -129,7 +133,7 @@ function createFakeH12iPort(options: {
 }
 
 describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
-  test("granted destinations succeed (HTTP + CONNECT), Proxy-Authorization is stripped, and ungranted/private/metadata destinations get H12i refusals and log records", async () => {
+  test("granted destinations succeed (HTTP + CONNECT), Proxy-Authorization is stripped, and ungranted/private/metadata destinations get H12i refusals and log records", { skip: onWin ? "Unix domain sockets are POSIX-only" : false }, async () => {
     const seenHeaders: Array<Record<string, string | string[] | undefined>> = [];
     const web: HttpServer = createHttpServer((req, res) => {
       seenHeaders.push({ ...req.headers });
@@ -155,8 +159,9 @@ describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
     });
 
     const runDir = makeDir("run-granted");
-    const relay = await createMacOsNetworkRelay({ runDir, network: fake.port });
+    let relay: Awaited<ReturnType<typeof createMacOsNetworkRelay>> | undefined;
     try {
+      relay = await createMacOsNetworkRelay({ runDir, network: fake.port });
       // Socket exists with mode 0600.
       const st = lstatSync(relay.socketPath);
       assert.equal(st.isSocket(), true);
@@ -215,11 +220,13 @@ describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
       assert.ok(fake.log.some((e) => e.host === "127.0.0.1" && e.port === 8081 && e.outcome === "refused"));
       assert.ok(fake.log.some((e) => e.host === "169.254.169.254" && e.port === 80 && e.outcome === "refused"));
     } finally {
-      await relay.close();
-      assert.equal(relay.closed, true);
-      assert.equal(existsSync(relay.socketPath), false, "socket must be removed when the run ends");
-      // Idempotent second close.
-      await relay.close();
+      if (relay !== undefined) {
+        await relay.close();
+        assert.equal(relay.closed, true);
+        assert.equal(existsSync(relay.socketPath), false, "socket must be removed when the run ends");
+        // Idempotent second close.
+        await relay.close();
+      }
       for (const s of echoSockets) s.destroy();
       web.closeAllConnections();
       await new Promise<void>((r) => web.close(() => r()));
@@ -227,7 +234,7 @@ describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
     }
   });
 
-  test("unauthorized process (missing token, wrong token, or outside-sandbox peer) is refused without reaching NetworkPort.open", async () => {
+  test("unauthorized process (missing token, wrong token, or outside-sandbox peer) is refused without reaching NetworkPort.open", { skip: onWin ? "Unix domain sockets are POSIX-only" : false }, async () => {
     const web: HttpServer = createHttpServer((_req, res) => { res.end("ok"); });
     await new Promise<void>((r) => web.listen(0, "127.0.0.1", r));
     const webPort = (web.address() as { port: number }).port;
@@ -244,12 +251,13 @@ describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
 
     const refusals: MacOsRelayRefusalEvent[] = [];
     const runDir = makeDir("run-auth");
-    const relay = await createMacOsNetworkRelay({
-      runDir,
-      network: countedPort,
-      onRefusal: (ev) => refusals.push(ev),
-    });
+    let relay: Awaited<ReturnType<typeof createMacOsNetworkRelay>> | undefined;
     try {
+      relay = await createMacOsNetworkRelay({
+        runDir,
+        network: countedPort,
+        onRefusal: (ev) => refusals.push(ev),
+      });
       // 1. Missing token (HTTP + CONNECT) -> 407 Proxy Authentication Required.
       const noTokenClient = createMacOsRelayClient({ socketPath: relay.socketPath, token: "" });
       const resNoToken = await noTokenClient.request("http://docs.example.com:8081/page");
@@ -269,14 +277,15 @@ describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
       assert.deepEqual(refusals.map((r) => r.reason), ["missing_token", "missing_token", "invalid_token"]);
 
       // 3. Basic auth carrying the valid token works for clients that use Basic proxy auth.
+      const { socketPath: activeSocketPath, token: activeToken } = relay;
       const basicStatus = await new Promise<number>((resolve, reject) => {
         const req = httpRequest({
-          socketPath: relay.socketPath,
+          socketPath: activeSocketPath,
           method: "GET",
           path: "http://docs.example.com:8081/basic",
           headers: {
             host: "docs.example.com:8081",
-            "proxy-authorization": `Basic ${Buffer.from(`agent:${relay.token}`).toString("base64")}`,
+            "proxy-authorization": `Basic ${Buffer.from(`agent:${activeToken}`).toString("base64")}`,
           },
         }, (res) => {
           res.resume();
@@ -288,13 +297,13 @@ describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
       assert.equal(basicStatus, 200);
       assert.equal(openCalls, 1);
     } finally {
-      await relay.close();
+      if (relay !== undefined) await relay.close();
       web.closeAllConnections();
       await new Promise<void>((r) => web.close(() => r()));
     }
   });
 
-  test("peer process-tree authorizer rejects connections from outside the sandbox even if they somehow hold the token", async () => {
+  test("peer process-tree authorizer rejects connections from outside the sandbox even if they somehow hold the token", { skip: onWin ? "Unix domain sockets are POSIX-only" : false }, async () => {
     const web: HttpServer = createHttpServer((_req, res) => { res.end("ok"); });
     await new Promise<void>((r) => web.listen(0, "127.0.0.1", r));
     const webPort = (web.address() as { port: number }).port;
@@ -314,13 +323,14 @@ describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
     });
 
     const refusals: MacOsRelayRefusalEvent[] = [];
-    const relay = await createMacOsNetworkRelay({
-      runDir: makeDir("run-peer"),
-      network: countedPort,
-      authorizePeer,
-      onRefusal: (ev) => refusals.push(ev),
-    });
+    let relay: Awaited<ReturnType<typeof createMacOsNetworkRelay>> | undefined;
     try {
+      relay = await createMacOsNetworkRelay({
+        runDir: makeDir("run-peer"),
+        network: countedPort,
+        authorizePeer,
+        onRefusal: (ev) => refusals.push(ev),
+      });
       const client = createMacOsRelayClient({ socketPath: relay.socketPath, token: relay.token });
 
       // Outside process (PID 9999) is refused with 403 even with valid token.
@@ -336,7 +346,7 @@ describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
       assert.equal(inside.status, 200);
       assert.equal(openCalls, 1);
     } finally {
-      await relay.close();
+      if (relay !== undefined) await relay.close();
       web.closeAllConnections();
       await new Promise<void>((r) => web.close(() => r()));
     }
@@ -387,7 +397,8 @@ describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
     assert.equal(records.length, 0);
 
     // 2. With networkRelay configured: allows ONLY the exact parameterized Unix-socket path after (deny network*).
-    const evilDir = makeDir('sock") (allow network*) ("x');
+    // Windows filenames cannot contain '"' or '*', so use the same injection shape with single quotes there (as in seatbelt.test.ts).
+    const evilDir = makeDir(onWin ? "s') (allow net) ('x" : 's") (allow network*) ("x');
     const socketPath = join(evilDir, "r.sock");
     const token = "per-run-secret-token-abcdef";
     const routedSeatbelt = seatbeltBackend({ networkRelay: { socketPath, token } });
@@ -398,7 +409,7 @@ describe("macOS Seatbelt Unix-socket network relay (card H12v)", () => {
     assert.ok(profileIdx >= 0);
     const profile = plan.args[profileIdx + 1]!;
     assert.ok(!profile.includes(socketPath), "socket path must be parameterized via -D, never interpolated into the profile");
-    assert.ok(!profile.includes("allow network*)"), "evil socket path must not inject SBPL rules");
+    assert.ok(!profile.includes(onWin ? "allow net)" : "allow network*)"), "evil socket path must not inject SBPL rules");
     const denyIdx = profile.indexOf("(deny network*)");
     const allowRule = '(allow network-outbound (remote unix-socket (path-literal (param "RELAY_SOCK"))))';
     const allowIdx = profile.indexOf(allowRule);
@@ -433,9 +444,10 @@ describe("real macOS Seatbelt end-to-end network relay (card H12v)", { skip: onM
       targetPortFor: () => webPort,
     });
     const r = makeRecipe({ route: { proxyPort: 3128 } });
-    const relay = await createMacOsNetworkRelay({ runDir: r.scratch, socketName: "r.sock", network: fake.port });
+    let relay: Awaited<ReturnType<typeof createMacOsNetworkRelay>> | undefined;
 
     try {
+      relay = await createMacOsNetworkRelay({ runDir: r.scratch, socketName: "r.sock", network: fake.port });
       const backend = seatbeltBackend({ networkRelay: relay.seatbeltConfig });
       const launcher = await SandboxLauncher.create({ backend, protectedPaths: [], audit: () => undefined });
       if (!launcher.capacity.available) return t.skip(`Seatbelt unusable: ${launcher.capacity.reason}`);
@@ -444,10 +456,11 @@ describe("real macOS Seatbelt end-to-end network relay (card H12v)", { skip: onM
       const outsideRes = await createMacOsRelayClient({ socketPath: relay.socketPath, token: "" }).request("http://docs.example.com:8081/outside");
       assert.equal(outsideRes.status, 407);
 
-      // Confined process uses curl --unix-socket (available at /usr/bin/curl on macOS) with the env token.
+      // Confined process uses curl --unix-socket (available at /usr/bin/curl on macOS) with --request-target
+      // so curl sends an absolute http:// proxy request-target rather than an origin-form path.
       const script = [
-        `ok=$(/usr/bin/curl -sS --unix-socket "$${MACOS_RELAY_SOCKET_ENV}" -H "Proxy-Authorization: Bearer $${MACOS_RELAY_TOKEN_ENV}" -w "\\n%{http_code}" http://docs.example.com:8081/mac-ok)`,
-        `denied=$(/usr/bin/curl -sS --unix-socket "$${MACOS_RELAY_SOCKET_ENV}" -H "Proxy-Authorization: Bearer $${MACOS_RELAY_TOKEN_ENV}" -w "\\n%{http_code}" http://other.example.com:8081/mac-denied)`,
+        `ok=$(/usr/bin/curl -sS --unix-socket "$${MACOS_RELAY_SOCKET_ENV}" --request-target "http://docs.example.com:8081/mac-ok" -H "Proxy-Authorization: Bearer $${MACOS_RELAY_TOKEN_ENV}" -w "\\n%{http_code}" http://docs.example.com:8081/mac-ok)`,
+        `denied=$(/usr/bin/curl -sS --unix-socket "$${MACOS_RELAY_SOCKET_ENV}" --request-target "http://other.example.com:8081/mac-denied" -H "Proxy-Authorization: Bearer $${MACOS_RELAY_TOKEN_ENV}" -w "\\n%{http_code}" http://other.example.com:8081/mac-denied)`,
         `direct=$(/usr/bin/nc -z -w 2 127.0.0.1 ${webPort} >/dev/null 2>&1 && echo DIRECT_OK || echo DIRECT_DENIED)`,
         `echo "OK=$ok"`,
         `echo "DENIED=$denied"`,
@@ -457,12 +470,14 @@ describe("real macOS Seatbelt end-to-end network relay (card H12v)", { skip: onM
       const run = await launcher.launch({ recipe: r, command: ["/bin/sh", "-c", script], timeoutMs: 30_000, maxOutputBytes: 1_000_000 });
       const res = await run.result;
       assert.equal(res.exitCode, 0, res.stderr + res.stdout);
-      assert.match(res.stdout, /mac-served \/mac-ok/);
-      assert.match(res.stdout, /403/);
+      assert.match(res.stdout, /OK=mac-served \/mac-ok\n200/);
+      assert.match(res.stdout, /DENIED=.*no grant.*\n403/i);
       assert.match(res.stdout, /DIRECT=DIRECT_DENIED/);
     } finally {
-      await relay.close();
-      assert.equal(existsSync(relay.socketPath), false);
+      if (relay !== undefined) {
+        await relay.close();
+        assert.equal(existsSync(relay.socketPath), false);
+      }
       web.closeAllConnections();
       await new Promise<void>((r) => web.close(() => r()));
     }

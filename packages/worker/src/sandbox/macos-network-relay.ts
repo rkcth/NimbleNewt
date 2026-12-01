@@ -90,7 +90,7 @@ export function validateMacOsRelaySocketPath(socketPath: unknown): string {
   if (typeof socketPath !== "string" || socketPath.length === 0 || socketPath.includes("\0")) {
     throw new SandboxError("invalid_recipe", "networkRelay.socketPath: must be a non-empty path");
   }
-  if (!isAbsolute(socketPath) || normalize(socketPath) !== socketPath || socketPath.endsWith("/")) {
+  if (!isAbsolute(socketPath) || normalize(socketPath) !== socketPath || socketPath.endsWith("/") || socketPath.endsWith("\\")) {
     throw new SandboxError("invalid_recipe", `networkRelay.socketPath: must be an absolute, normalised path: ${socketPath}`);
   }
   if (Buffer.byteLength(socketPath, "utf8") > MACOS_UNIX_SOCKET_MAX_BYTES) {
