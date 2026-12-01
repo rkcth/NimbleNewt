@@ -210,7 +210,8 @@ export async function runW09Task(inst, t) {
   const c = inst.controller;
   const s = c.services;
   const owner = inst.owner;
-  const tag = String(t.tag ?? "w09").replace(/[^\w-]/g, "-").slice(0, 40);
+  const rawTag = String(t.tag ?? "w09").replace(/[^\w-]/g, "-").replace(/^[^A-Za-z0-9]+/, "");
+  const tag = (rawTag === "" ? "w09" : rawTag).slice(0, 40);
   const projectId = (await s.projects.createProject({ commandId: `${tag}-p`, actor: owner.id, name: `Bench ${tag}`.slice(0, 120), repositories: [{ id: "bench", location: t.repository }] })).id;
   await s.resources.bindResource(owner, { commandId: `${tag}-bind`, projectId, kind: "repository", label: "bench", locator: t.repository, repositoryId: "bench", access: "write" });
   const agentId = (await s.agents.create(owner, { commandId: `${tag}-agent`, friendlyName: "Bench", roles: ["author"] })).id;
