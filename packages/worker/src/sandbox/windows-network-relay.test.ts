@@ -567,13 +567,14 @@ describe("real Windows AppContainer end-to-end named-pipe relay (card H12w)", { 
       targetPortFor: () => webPort,
     });
 
-    const relay = await createWindowsNetworkRelay({
-      runId: "win-real-e2e",
-      appContainerSid: RUN_A_SID,
-      network: fake.port,
-    });
-
+    let relay: Awaited<ReturnType<typeof createWindowsNetworkRelay>> | undefined;
     try {
+      relay = await createWindowsNetworkRelay({
+        runId: "win-real-e2e",
+        appContainerSid: RUN_A_SID,
+        network: fake.port,
+      });
+
       const client = createWindowsRelayClient({ pipePath: relay.pipePath, token: relay.token });
       const ok = await client.request("http://docs.example.com:8081/ok");
       assert.equal(ok.status, 200);
@@ -586,7 +587,7 @@ describe("real Windows AppContainer end-to-end named-pipe relay (card H12w)", { 
       const noToken = await createWindowsRelayClient({ pipePath: relay.pipePath, token: "" }).request("http://docs.example.com:8081/no-token");
       assert.equal(noToken.status, 407);
     } finally {
-      await relay.close();
+      if (relay !== undefined) await relay.close();
       web.closeAllConnections();
       await new Promise<void>((r) => web.close(() => r()));
     }

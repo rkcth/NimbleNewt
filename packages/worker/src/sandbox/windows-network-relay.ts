@@ -179,7 +179,9 @@ export function buildWindowsPipeSddl(options: {
 /**
  * PowerShell/.NET script that applies a validated SDDL security descriptor to a listening Windows
  * named pipe using Win32 `ConvertStringSecurityDescriptorToSecurityDescriptorW` +
- * `SetNamedSecurityInfoW` (`SE_KERNEL_OBJECT`, `DACL | PROTECTED_DACL | LABEL`).
+ * `SetNamedSecurityInfoW` (`SE_FILE_OBJECT`, `DACL | PROTECTED_DACL | LABEL`).
+ * Named pipes (`\\.\pipe\...`) live in NPFS and are addressed as `SE_FILE_OBJECT` (1) by
+ * `SetNamedSecurityInfoW`.
  * Both `pipePath` and `sddl` are passed via environment variables (never interpolated into code).
  */
 export const APPLY_PIPE_SDDL_SCRIPT = [
@@ -192,7 +194,7 @@ export const APPLY_PIPE_SDDL_SCRIPT = [
   "using System.Runtime.InteropServices;",
   "public static class NnPipeAcl {",
   "  const uint SDDL_REVISION_1 = 1;",
-  "  const uint SE_KERNEL_OBJECT = 6;",
+  "  const uint SE_FILE_OBJECT = 1;",
   "  const uint DACL_SECURITY_INFORMATION = 0x00000004;",
   "  const uint LABEL_SECURITY_INFORMATION = 0x00000010;",
   "  const uint PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000;",
@@ -217,7 +219,7 @@ export const APPLY_PIPE_SDDL_SCRIPT = [
   "      if (!GetSecurityDescriptorSacl(sd, out sp, out sacl, out sd2))",
   "        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), \"GetSecurityDescriptorSacl failed\");",
   "      uint info = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION | (sp ? LABEL_SECURITY_INFORMATION : 0u);",
-  "      uint rc = SetNamedSecurityInfo(pipePath, SE_KERNEL_OBJECT, info, IntPtr.Zero, IntPtr.Zero, dacl, sp ? sacl : IntPtr.Zero);",
+  "      uint rc = SetNamedSecurityInfo(pipePath, SE_FILE_OBJECT, info, IntPtr.Zero, IntPtr.Zero, dacl, sp ? sacl : IntPtr.Zero);",
   "      if (rc != 0) throw new System.ComponentModel.Win32Exception((int)rc, \"SetNamedSecurityInfo failed: \" + rc);",
   "    } finally { LocalFree(sd); }",
   "  }",
