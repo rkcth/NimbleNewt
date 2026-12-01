@@ -179,9 +179,10 @@ export function buildWindowsPipeSddl(options: {
 /**
  * PowerShell/.NET script that applies a validated SDDL security descriptor to a listening Windows
  * named pipe using Win32 `ConvertStringSecurityDescriptorToSecurityDescriptorW` +
- * `SetNamedSecurityInfoW` (`SE_FILE_OBJECT`, `DACL | PROTECTED_DACL | LABEL`).
- * Named pipes (`\\.\pipe\...`) live in NPFS and are addressed as `SE_FILE_OBJECT` (1) by
- * `SetNamedSecurityInfoW`.
+ * `CreateFileW(pipePath, WRITE_DAC | WRITE_OWNER, ...)` +
+ * `SetSecurityInfo(handle, SE_KERNEL_OBJECT, DACL | PROTECTED_DACL | LABEL, ...)`.
+ * Opening the pipe handle directly avoids `SetNamedSecurityInfoW`'s `ERROR_INVALID_PARAMETER` (87)
+ * on `\\.\pipe\...` device paths.
  * Both `pipePath` and `sddl` are passed via environment variables (never interpolated into code).
  */
 export const APPLY_PIPE_SDDL_SCRIPT = [
@@ -194,18 +195,28 @@ export const APPLY_PIPE_SDDL_SCRIPT = [
   "using System.Runtime.InteropServices;",
   "public static class NnPipeAcl {",
   "  const uint SDDL_REVISION_1 = 1;",
-  "  const uint SE_FILE_OBJECT = 1;",
+  "  const uint SE_KERNEL_OBJECT = 6;",
+  "  const uint WRITE_DAC = 0x00040000;",
+  "  const uint WRITE_OWNER = 0x00080000;",
+  "  const uint FILE_SHARE_READ = 1;",
+  "  const uint FILE_SHARE_WRITE = 2;",
+  "  const uint OPEN_EXISTING = 3;",
   "  const uint DACL_SECURITY_INFORMATION = 0x00000004;",
   "  const uint LABEL_SECURITY_INFORMATION = 0x00000010;",
   "  const uint PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000;",
+  "  static readonly IntPtr INVALID_HANDLE_VALUE = new IntPtr(-1);",
   "  [DllImport(\"advapi32.dll\", CharSet = CharSet.Unicode, SetLastError = true)]",
   "  static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string sddl, uint rev, out IntPtr sd, out uint size);",
   "  [DllImport(\"advapi32.dll\", SetLastError = true)]",
   "  static extern bool GetSecurityDescriptorDacl(IntPtr sd, out bool present, out IntPtr dacl, out bool defaulted);",
   "  [DllImport(\"advapi32.dll\", SetLastError = true)]",
   "  static extern bool GetSecurityDescriptorSacl(IntPtr sd, out bool present, out IntPtr sacl, out bool defaulted);",
-  "  [DllImport(\"advapi32.dll\", CharSet = CharSet.Unicode)]",
-  "  static extern uint SetNamedSecurityInfo(string name, uint type, uint info, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);",
+  "  [DllImport(\"advapi32.dll\")]",
+  "  static extern uint SetSecurityInfo(IntPtr handle, uint type, uint info, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);",
+  "  [DllImport(\"kernel32.dll\", CharSet = CharSet.Unicode, SetLastError = true)]",
+  "  static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr sec, uint disp, uint flags, IntPtr tmpl);",
+  "  [DllImport(\"kernel32.dll\", SetLastError = true)]",
+  "  static extern bool CloseHandle(IntPtr handle);",
   "  [DllImport(\"kernel32.dll\")]",
   "  static extern IntPtr LocalFree(IntPtr hMem);",
   "  public static void Apply(string pipePath, string sddl) {",
@@ -218,9 +229,15 @@ export const APPLY_PIPE_SDDL_SCRIPT = [
   "        throw new InvalidOperationException(\"SDDL has no DACL\");",
   "      if (!GetSecurityDescriptorSacl(sd, out sp, out sacl, out sd2))",
   "        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), \"GetSecurityDescriptorSacl failed\");",
-  "      uint info = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION | (sp ? LABEL_SECURITY_INFORMATION : 0u);",
-  "      uint rc = SetNamedSecurityInfo(pipePath, SE_FILE_OBJECT, info, IntPtr.Zero, IntPtr.Zero, dacl, sp ? sacl : IntPtr.Zero);",
-  "      if (rc != 0) throw new System.ComponentModel.Win32Exception((int)rc, \"SetNamedSecurityInfo failed: \" + rc);",
+  "      uint access = WRITE_DAC | (sp ? WRITE_OWNER : 0u);",
+  "      IntPtr h = CreateFile(pipePath, access, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);",
+  "      if (h == INVALID_HANDLE_VALUE)",
+  "        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), \"CreateFile on pipe failed\");",
+  "      try {",
+  "        uint info = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION | (sp ? LABEL_SECURITY_INFORMATION : 0u);",
+  "        uint rc = SetSecurityInfo(h, SE_KERNEL_OBJECT, info, IntPtr.Zero, IntPtr.Zero, dacl, sp ? sacl : IntPtr.Zero);",
+  "        if (rc != 0) throw new System.ComponentModel.Win32Exception((int)rc, \"SetSecurityInfo failed: \" + rc);",
+  "      } finally { CloseHandle(h); }",
   "    } finally { LocalFree(sd); }",
   "  }",
   "}",
