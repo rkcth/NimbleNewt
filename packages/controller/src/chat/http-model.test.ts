@@ -88,3 +88,18 @@ test("a key that cannot be read stops the call before anything is sent, and the 
   await assert.rejects(leaky.complete("p/m", { system: "s", user: "u" }), (e: Error) => e.message.includes("could not be read") && !e.message.includes("abcdefghijklmnopqrstuvwxyz0123456789"));
   assert.equal(sent, 0);
 });
+
+test("radiance endpoints send control_vector: auto in chat/completions requests, while non-radiance endpoints omit it", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const captureFetch: typeof globalThis.fetch = async (_url, init) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return new Response(JSON.stringify({ choices: [{ message: { content: good } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200 });
+  };
+  const rad = new HttpModelCall({ endpoint: () => ({ url: "http://radiance/v1", kind: "radiance" }), fetch: captureFetch });
+  await rad.complete("radiance/qwen", { system: "s", user: "u" });
+  assert.equal(bodies[0]!["control_vector"], "auto");
+
+  const other = new HttpModelCall({ endpoint: () => ({ url: "http://vllm/v1", kind: "vllm" }), fetch: captureFetch });
+  await other.complete("vllm/qwen", { system: "s", user: "u" });
+  assert.equal(bodies[1]!["control_vector"], undefined);
+});

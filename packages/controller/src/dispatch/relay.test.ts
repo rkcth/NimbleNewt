@@ -351,3 +351,18 @@ test("the address of an attempt's calls is compared as the server it names: anot
   assert.equal(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/.test(lastTold().to), false, lastTold().to);
   assert.match(lastTold().to, /^xn--/);
 });
+
+test("radiance endpoints default control_vector to auto on chat/completions without overriding an explicit value", async () => {
+  const sentBodies: Record<string, unknown>[] = [];
+  const fetch: typeof globalThis.fetch = async (_input, init) => {
+    sentBodies.push(JSON.parse(Buffer.from(init?.body as Uint8Array).toString("utf8")) as Record<string, unknown>);
+    return new Response("data: [DONE]\n\n", { status: 200, headers: { "content-type": "text/event-stream" } });
+  };
+  const relay = new ModelRelay({ endpoint: () => ({ url: "http://radiance.internal/v1", kind: "radiance" }), fetch });
+  const attempt = relay.forAttempt({ route: "radiance/qwen" });
+  await attempt.relay(req("http://relay.invalid/m0/chat/completions", { body: Buffer.from(JSON.stringify({ model: "qwen", messages: [] })) }));
+  assert.equal(sentBodies[0]!["control_vector"], "auto");
+
+  await attempt.relay(req("http://relay.invalid/m0/chat/completions", { body: Buffer.from(JSON.stringify({ model: "qwen", messages: [], control_vector: "off" })) }));
+  assert.equal(sentBodies[1]!["control_vector"], "off");
+});

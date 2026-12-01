@@ -160,6 +160,10 @@ export class ModelRelay {
           if (asked !== attempt.model) refuse("the body names another model");
         }
         let added: string | undefined;
+        let resolvedKind: string | undefined = endpoint!.kind;
+        if (resolvedKind === undefined && attempt.kind !== undefined) {
+          try { const k = typeof attempt.kind === "function" ? await attempt.kind() : attempt.kind; resolvedKind = typeof k === "string" ? k : undefined; } catch (error) { this.#options.onError?.(route, redactText(error instanceof Error ? error.message : String(error)).slice(0, 300)); }
+        }
         if (attempt.budget !== undefined && rest !== "messages/count_tokens") {
           // The route's budget (card W07) goes into the body here, after the runtime built it and before the cache settings, in the field names of the endpoint's kind.
           let budget: RouteBudget | undefined;
@@ -168,15 +172,21 @@ export class ModelRelay {
             let json: unknown;
             try { json = JSON.parse(Buffer.from(body ?? new Uint8Array()).toString("utf8")); } catch { return refuse("the body is not JSON, so the route's budget cannot be applied"); }
             if (json === null || typeof json !== "object" || Array.isArray(json)) refuse("the body is not a JSON object, so the route's budget cannot be applied");
-            let attemptKind: string | undefined;
-            if (endpoint!.kind === undefined && attempt.kind !== undefined) {
-              try { const k = typeof attempt.kind === "function" ? await attempt.kind() : attempt.kind; attemptKind = typeof k === "string" ? k : undefined; } catch (error) { this.#options.onError?.(route, redactText(error instanceof Error ? error.message : String(error)).slice(0, 300)); }
-            }
-            const applied = applyRouteBudget(json as Record<string, unknown>, rest as "chat/completions" | "messages", endpoint!.kind ?? attemptKind, budget, { addReasoning: !reasoningRefused });
+            const applied = applyRouteBudget(json as Record<string, unknown>, rest as "chat/completions" | "messages", resolvedKind, budget, { addReasoning: !reasoningRefused });
             added = applied.added;
             body = Buffer.from(JSON.stringify(json), "utf8");
             try { attempt.onBudget?.(applied); } catch { /* the call is not affected */ }
           }
+        }
+        if (resolvedKind === "radiance" && rest === "chat/completions" && body !== undefined) {
+          // Radiance endpoints default to `"control_vector": "auto"` unless the caller already specified a value.
+          try {
+            const json = JSON.parse(Buffer.from(body).toString("utf8")) as unknown;
+            if (json !== null && typeof json === "object" && !Array.isArray(json) && (json as Record<string, unknown>)["control_vector"] === undefined) {
+              (json as Record<string, unknown>)["control_vector"] = "auto";
+              body = Buffer.from(JSON.stringify(json), "utf8");
+            }
+          } catch { /* non-JSON body sent unchanged */ }
         }
         if (body !== undefined && cache?.payload !== undefined && /json/i.test(headers.get("content-type") ?? "")) {
           // The backend's cache settings go into the body here, as they did when Pi made the call itself. A body that is not a JSON object is sent as it is.

@@ -70,8 +70,10 @@ export class HttpModelCall implements ModelCall {
     let replyTokens = limits?.replyTokens ?? this.#o.maxReplyTokens ?? 1500;
     const ceiling = limits === undefined ? replyTokens : Math.max(replyTokens, limits.ceilingTokens ?? replyTokens);
     let reasoning = limits?.reasoningTokens !== undefined;
+    const effectiveKind = endpoint.kind ?? limits?.kind;
     for (let tries = 0; ; tries++) {
       const body: Record<string, unknown> = { model, temperature: 0, stream: false, max_tokens: replyTokens, messages: [{ role: "system", content: request.system }, { role: "user", content: request.user }] };
+      if (effectiveKind === "radiance") body["control_vector"] = "auto";
       const added = reasoning ? applyRouteBudget(body, "chat/completions", limits!.kind, { reasoningTokens: limits!.reasoningTokens! }).added : undefined;
       let response: Response;
       try {
