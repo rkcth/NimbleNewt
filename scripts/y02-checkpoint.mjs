@@ -246,6 +246,32 @@ export function parseTapSummary(output) {
   return { totals, skips };
 }
 
+/** Extracts up to `limit` failing leaf test names (plus their first diagnostic error line, if any) from node --test TAP output. */
+export function extractTapFailures(output, limit = 5) {
+  const lines = String(output ?? "").split(/\r?\n/);
+  const found = [];
+  for (let k = 0; k < lines.length && found.length < limit; k++) {
+    const m = /^(?: {4})*not ok \d+ - (.+)$/.exec(lines[k]);
+    if (m === null) continue;
+    const name = m[1].trim();
+    if (/# (?:SKIP|TODO)\b/.test(name)) continue;
+    let isSuite = false;
+    let errLine = "";
+    for (let j = k + 1; j < Math.min(lines.length, k + 20); j++) {
+      const l = lines[j];
+      if (/^(?: {4})*(?:not )?ok \d+ /.test(l) || /^# (?:tests|suites|pass|fail) /.test(l)) break;
+      if (/^ *type: 'suite'$/.test(l)) { isSuite = true; break; }
+      if (errLine === "") {
+        const em = /^ *error:\s*(.+)$/.exec(l);
+        if (em !== null) errLine = em[1].trim();
+      }
+    }
+    if (isSuite) continue;
+    found.push(errLine === "" ? show(name, 120) : `${show(name, 100)} (${show(errLine, 120)})`);
+  }
+  return found;
+}
+
 /** Whether a skip reason is one the map names as "does not apply on this platform" (exact, or a prefix written with a final *). */
 export function notApplicableHere(reason, allowed = []) {
   return allowed.some((a) => (a.endsWith("*") ? reason.startsWith(a.slice(0, -1)) : reason === a));
@@ -294,7 +320,11 @@ export function runScenarios({ root, map, mapDigest, platform, now, exec = defau
       const missing = names.filter((n) => !isRegularFile(join(cwd, "dist", `${n}.test.js`)) || !isRegularFile(join(cwd, "src", `${n}.test.ts`)));
       if (missing.length > 0) { problems.push(`${pkg}: test file missing (source and compiled): ${missing.map((m) => show(m, 60)).join(", ")}`); onlySkips = false; continue; }
       const r = exec(cwd, files);
-      if (r.status !== 0) { problems.push(`${pkg}: the test run exited with ${r.status ?? "a signal"}`); onlySkips = false; }
+      if (r.status !== 0) {
+        problems.push(`${pkg}: the test run exited with ${r.status ?? "a signal"}`);
+        onlySkips = false;
+        for (const f of extractTapFailures(r.output)) log(`  ${s.id} [${pkg}] not ok: ${f}`);
+      }
       const parsed = parseTapSummary(r.output);
       if ("error" in parsed) { problems.push(`${pkg}: ${parsed.error}`); onlySkips = false; continue; }
       for (const k of ["tests", "suites", "pass", "fail", "cancelled", "skipped", "todo"]) totals[k] += parsed.totals[k];

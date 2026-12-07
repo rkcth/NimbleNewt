@@ -41,10 +41,16 @@ function standIn(meaning: Record<string, Meaning>) {
       return JSON.stringify(open.length === 1 ? [{ kind: "apply_proposal", proposalId: open[0]![1], evidence: owner, basis: "owner" }] : [{ kind: "none", reason: `${open.length} open proposals` }]);
     }
     if ("status" in meant) {
+      if (!r.system.includes(`${meant.status}() - `) && !r.system.includes("Loaded topics (")) {
+        return JSON.stringify([{ kind: "lookup", topics: ["landing"] }]);
+      }
       if (!r.system.includes(`${meant.status}() - `)) return JSON.stringify([{ kind: "none", reason: "the prompt lists no such status kind" }]);
       return JSON.stringify([{ kind: "status", request: { kind: meant.status }, evidence: owner, basis: "owner" }]);
     }
     const template = /\{"kind":"policy_edit","change":\{"type":"setting","layer":"installation","key":<(workspace\.landing\.[^>]*)>,"value":<the value>\},"evidence":<their words, copied exactly>,"basis":"owner"\}/.exec(r.system);
+    if (template === null && !r.system.includes("Loaded topics (")) {
+      return JSON.stringify([{ kind: "lookup", topics: ["landing"] }]);
+    }
     if (template === null || !template[1]!.split("|").includes(meant.set)) return JSON.stringify([{ kind: "none", reason: "the prompt describes no way to do this" }]);
     return `[${template[0].replace(`<${template[1]}>`, JSON.stringify(meant.set)).replace("<the value>", JSON.stringify(meant.value)).replace("<their words, copied exactly>", JSON.stringify(owner))}]`;
   } };

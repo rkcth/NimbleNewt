@@ -1,5 +1,6 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import {
   formatD04bMarkdownReport,
   runD04bBenchmark,
@@ -8,15 +9,18 @@ import {
   type BenchmarkTaskRunner,
   type TaskRunMetrics,
 } from "./d04b-benchmark.js";
+import { buildD04bFixtureWorkspace, createRadianceD04bRunner } from "./d04b-radiance-runner.js";
 
 /**
  * Card D04b CLI runner.
  *
- * Usage (offline deterministic dry-run, no network / no Radiance calls):
+ * Offline deterministic dry-run (no network / no Radiance calls):
  *   node packages/integration/dist/d04b-benchmark-cli.js --mode mock --workspace . --out report.json [--md report.md]
  *
- * Live Radiance studies are intentionally NOT invoked by default and require explicit
- * `--mode radiance` wiring when the owner runs the post-release study.
+ * Live Radiance Omni A/B study (explicit opt-in only):
+ *   node packages/integration/dist/d04b-benchmark-cli.js --mode radiance \
+ *     --endpoint http://127.0.0.1:8002/v1 --model qwen4-35b-a3b-iq4r-v4 \
+ *     --out report.json --md report.md
  */
 function parseArg(argv: readonly string[], name: string, fallback?: string): string | undefined {
   const idx = argv.indexOf(`--${name}`);
@@ -30,10 +34,30 @@ async function main(): Promise<void> {
   const outMd = parseArg(process.argv, "md");
 
   if (mode === "radiance") {
-    process.stderr.write(
-      "d04b-benchmark-cli: --mode radiance is not run automatically; follow docs/nimblenewt/implementation-plan/d04b-code-navigation-aids.md to attach a live Radiance task runner when ready.\n",
-    );
-    process.exit(2);
+    const endpoint = parseArg(process.argv, "endpoint", "http://127.0.0.1:8002/v1")!;
+    const model = parseArg(process.argv, "model", "qwen4-35b-a3b-iq4r-v4")!;
+    const maxTurns = Math.max(2, Math.min(12, Number(parseArg(process.argv, "max-turns", "6")) || 6));
+    const fixtureRoot = mkdtempSync(join(tmpdir(), "nn-d04b-radiance-"));
+    try {
+      const { tasks } = buildD04bFixtureWorkspace(fixtureRoot);
+      const runner = createRadianceD04bRunner({ endpoint, model, maxTurns });
+      const report = await runD04bBenchmark({ tasks, runner });
+      const md = formatD04bMarkdownReport(report);
+      if (outJson !== undefined) {
+        mkdirSync(dirname(outJson), { recursive: true });
+        writeFileSync(outJson, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+      }
+      if (outMd !== undefined) {
+        mkdirSync(dirname(outMd), { recursive: true });
+        writeFileSync(outMd, `${md}\n`, "utf8");
+      }
+      if (outJson === undefined && outMd === undefined) {
+        process.stdout.write(`${md}\n`);
+      }
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true });
+    }
+    return;
   }
 
   if (mode !== "mock") {

@@ -21,7 +21,11 @@ Not supported: 32-bit systems, Linux on ARM, Intel Macs, Windows on ARM, and **n
 
 ### Sandbox for agents' tools
 
-Today **Linux with bubblewrap** only (it needs the `bwrap` program and unprivileged user namespaces for the service user). A macOS sandbox using `sandbox-exec` is part of the supported-environment check but the launcher does not run agents' tools on macOS or Windows yet; on those systems tasks wait for a host that can confine them. See [getting-started](getting-started.md).
+- **Linux:** `bubblewrap` (`bwrap` with unprivileged user namespaces for the service user), controlled outbound network routes through the worker relay (`H12i`), and OS-native per-agent resource limits.
+- **macOS:** `sandbox-exec` (Seatbelt) with controlled outbound network routes through the Unix-socket worker relay (`H12v`) and automatic re-qualification on macOS OS updates (`MacOsReleaseGate`). Process-level confinement is weaker than Linux user namespaces. OS-native per-agent resource limits (`A08c`) are deferred to post-v1 (when added, CPU limits must throttle rather than kill an agent on normal spikes).
+- **Windows:** native AppContainer + Job Object + ACLs (`windows-native`, signed-in non-elevated `home-desktop` mode — no unattended password route; shared home-desktop clipboard is an accepted exposure, and work stops at sign-out and resumes after the next sign-in) with controlled outbound network routes through the SID-restricted named-pipe relay (`H12w`). Process-level confinement is weaker than Linux user namespaces. OS-native per-agent resource limits (`A08c`) are deferred to post-v1 (CPU limits must throttle rather than kill on spikes).
+
+See [getting-started](getting-started.md) and [security-guide](security-guide.md).
 
 ## What happens on an unsupported environment
 

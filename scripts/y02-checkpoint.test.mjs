@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  CI_SCHEMA, MAX_SCENARIO_ATTEMPTS, PLATFORMS, notApplicableHere, SCENARIO_SCHEMA, SIGNOFF_SCHEMA, assessCheckpoint, evidenceDigest, evidenceNames, expectedScenarios, filesFor, isoMillis, judgeTotals, main,
+  CI_SCHEMA, MAX_SCENARIO_ATTEMPTS, PLATFORMS, notApplicableHere, SCENARIO_SCHEMA, SIGNOFF_SCHEMA, assessCheckpoint, evidenceDigest, evidenceNames, expectedScenarios, extractTapFailures, filesFor, isoMillis, judgeTotals, main,
   OWNER_LOAD_FILE, ownerLoadLine, parseCiRuns, parseQaEvidence, parseScenarioMap, parseScenarioReport, parseSignoff, parseStrictJson, parseTapSummary, readBounded, readEvidenceDir, renderVerdict, runScenarios, show, staleness, writeFileAtomic,
 } from "./y02-checkpoint.mjs";
 
@@ -699,4 +699,29 @@ test("owner-load: owner decisions per day and stalls from an exported audit log;
     assert.match(bad.errors.join(), /line 1: an audit record needs/);
     assert.equal(OWNER_LOAD_FILE, "y02-owner-load.json");
   } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test("extractTapFailures reports leaf failing tests and ignores parent suite not-ok headers", () => {
+  const tap = [
+    "TAP version 13",
+    "not ok 1 - parent suite",
+    "  ---",
+    "  type: 'suite'",
+    "  ...",
+    "    not ok 1 - elevated shell is refused",
+    "      ---",
+    "      error: 'expected false to equal true'",
+    "      ...",
+    "    ok 2 - skipped test # SKIP Linux only",
+    "1..1",
+    "# tests 2",
+    "# suites 1",
+    "# pass 0",
+    "# fail 1",
+    "# cancelled 0",
+    "# skipped 1",
+    "# todo 0",
+    "# duration_ms 10",
+  ].join("\n");
+  assert.deepEqual(extractTapFailures(tap), ["elevated shell is refused ('expected false to equal true')"]);
 });

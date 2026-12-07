@@ -11,6 +11,11 @@ import {
   type BenchmarkTaskRunner,
   type TaskRunMetrics,
 } from "./d04b-benchmark.js";
+import {
+  buildD04bFixtureWorkspace,
+  createRadianceD04bRunner,
+  parseModelAction,
+} from "./d04b-radiance-runner.js";
 
 async function makeFixtureWorkspace(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "nn-d04b-bench-"));
@@ -227,6 +232,77 @@ describe("D04b A/B Benchmark Harness", () => {
       assert.match(md, /src\/legacy\.zig/);
     } finally {
       await rm(workspaceDir, { recursive: true, force: true });
+    }
+  });
+
+  it("createRadianceD04bRunner sends control_vector=auto, invokes enabled aids, scores reviewFindings, and surfaces unsupported Elixir files (offline scripted fetch)", async () => {
+    const fixtureRoot = await mkdtemp(join(tmpdir(), "nn-d04b-rad-test-"));
+    try {
+      const { tasks } = buildD04bFixtureWorkspace(fixtureRoot);
+      assert.equal(tasks.length, 6);
+      assert.deepEqual(
+        parseModelAction('```json\n{"action":"tool","tool":"code-map","args":{"subPath":"py-service"}}\n```'),
+        { action: "tool", tool: "code-map", args: { subPath: "py-service" } },
+      );
+
+      const seenRequests: Record<string, unknown>[] = [];
+      const fakeFetch: typeof globalThis.fetch = async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        seenRequests.push(body);
+        const msgs = body["messages"] as { role: string; content: string }[];
+        const isCodeMapArm = msgs[0]?.content.includes("code-map") ?? false;
+        const hasToolResult = msgs.some((m) => m.role === "user" && m.content.startsWith("Tool result"));
+        const reply = !hasToolResult
+          ? JSON.stringify(
+              isCodeMapArm
+                ? { action: "tool", tool: "code-map", args: { subPath: "py-service" } }
+                : { action: "tool", tool: "list_files", args: { dir: "py-service" } },
+            )
+          : JSON.stringify({
+              action: "final",
+              files: ["py-service/webhooks/verify.py"],
+              findings: [
+                "py-service/webhooks/stripe_handler.py",
+                "py-service/webhooks/github_handler.py",
+              ],
+              summary: "Found both webhook callers.",
+            });
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: reply } }],
+            usage: { prompt_tokens: 400, completion_tokens: 50, total_tokens: 450 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      };
+
+      const pyReviewerTask = tasks.find((t) => t.id === "py-reviewer-webhook-diff-and-elixir")!;
+      const runner = createRadianceD04bRunner({
+        endpoint: "http://127.0.0.1:8002/v1",
+        model: "qwen4-35b-a3b-iq4r-v4",
+        fetch: fakeFetch,
+      });
+      const report = await runD04bBenchmark({
+        tasks: [pyReviewerTask],
+        aids: ["code-map"],
+        runner,
+      });
+
+      assert.equal(seenRequests.length, 4);
+      assert.equal(seenRequests[0]!["control_vector"], "auto");
+      assert.equal(seenRequests[0]!["model"], "qwen4-35b-a3b-iq4r-v4");
+
+      const codeMapRun = report.runs.find((r) => r.arm === "code-map")!;
+      assert.equal(codeMapRun.taskSuccess, true);
+      assert.equal(codeMapRun.reviewFindings, 2);
+      assert.equal(codeMapRun.toolCallsFindingCode, 1);
+      assert.equal(codeMapRun.tokensSpentFindingCode, 900);
+      assert.ok(
+        codeMapRun.unsupportedReported.some((u) => u.file.endsWith("notifier.ex")),
+        `expected unsupported .ex file report, got ${JSON.stringify(codeMapRun.unsupportedReported)}`,
+      );
+    } finally {
+      await rm(fixtureRoot, { recursive: true, force: true });
     }
   });
 });

@@ -17,7 +17,7 @@ const UNPROTECT = encodeScript(`${LOAD}$in=[Console]::In.ReadToEnd().Trim();$b=[
 export function windowsDpapiStore(directory: string, options: { powershell?: string } = {}): SecretStore {
   const shell = options.powershell ?? "powershell.exe";
   const path = (name: string): string => join(directory, `${hex(checkName(name))}.dpapi`);
-  const call = (encoded: string, input: string) => run(shell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], input, 30_000);
+  const call = (encoded: string, input: string) => run(shell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], input, 60_000);
   const fail = (name: string, r: { missing: boolean; timedOut: boolean }, what: string): SecretStoreError =>
     r.missing ? new SecretStoreError("unavailable", name, "PowerShell is not available on this host") : new SecretStoreError(r.timedOut ? "locked" : "unavailable", name, what);
   return {

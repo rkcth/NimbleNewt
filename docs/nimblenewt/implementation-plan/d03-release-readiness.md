@@ -1,0 +1,59 @@
+# D03: Release Readiness Manifest & Publication Decision
+
+> Status: **Ready for final owner sign-off** once real-hardware runs (`nimblenewt-windows` non-elevated + `nimblenewt-mac`), `W09` on Radiance Omni (`qwen4-35b-a3b-iq4r-v4`), and 23/23 GREEN Exhaustive CI complete.
+
+## 1. Release Manifest Guarantees
+
+- **Zero preset team or backlog:** fresh installations start empty with no bundled agents, tasks, or projects (`u14`, `x04`, `x05`, `x06`).
+- **Zero embedded credentials:** owner credentials and model/database keys live exclusively in the OS secret store (Linux libsecret/Keyring, macOS Keychain, Windows DPAPI); `init` and service-unit generators refuse secrets in configs or command-line arguments.
+- **Self-development (`B06`) off by default:** agents cannot request or execute work on NimbleNewt's own source unless the owner explicitly enables a separate NimbleNewt development project; agents hold zero authority over installation, updater, or launch (`x02-trace-02`).
+- **Publication remains an explicit owner decision:** no automated publish or self-upgrade occurs without owner approval.
+
+## 2. Support Matrix
+
+| Dimension | Supported v1 Scope | Evidence |
+| --- | --- | --- |
+| **Node.js** | 22.19.0+ (verified on 22.19.0 & 24.21.0) | Exhaustive CI 23-job matrix across Linux, macOS, Windows |
+| **Linux** | x64, kernel with unprivileged user namespaces (`bubblewrap` / `bwrap`) | Ubuntu CI + dev server + `X05` |
+| **macOS** | Apple silicon (`arm64`), macOS 26 (Darwin 25)+ (`sandbox-exec` Seatbelt + `H12v` Unix-socket relay + `MacOsReleaseGate`) | `macos-latest` CI + `nimblenewt-mac` + `X04` |
+| **Windows** | x64, Windows 11 24H2 / Server 2025 (build 26100)+ (`windows-native` AppContainer + Job Object + ACLs in signed-in, non-elevated `home-desktop` mode + `H12w` SID-restricted named-pipe relay) | `windows-latest` CI + `nimblenewt-windows` (build 26200/26300) + `X06` |
+| **Filesystems (data dir)** | Linux: `ext4`, `xfs`, `btrfs`; macOS: `APFS`; Windows: `NTFS` (network/FUSE/SMB/NFS refused at startup) | Startup filesystem probes (`F04i`), `G06` NTFS long-paths |
+| **Storage** | SQLite (`node:sqlite`, default) and PostgreSQL 17 & 18 (optional) | Four-backend controller test matrix + `F04g` |
+| **Git** | 2.38.1+ | Startup prerequisite check (`F04j`) |
+| **Agent runtime** | `@earendil-works/pi-durable` pinned to `1.3.0` | `G11` version pinning + history migration tests |
+
+## 3. Recorded Pre-Release Owner Decisions
+
+1. **Windows worker execution mode (2026-11-25 / 2026-11-26):** Runs only while a human is signed in, non-elevated, in `home-desktop` mode (no stored-password unattended route). Shared home-desktop clipboard and atom table are explicitly accepted exposures; work stops on sign-out and resumes through the checked resume path on next sign-in.
+2. **Owner inspection & control policy:** Owner-only gates on `B06` self-modification launch, `P10c` human main promotion, `K05` fenced recovery promotion (independent token, fencing never bypassable), and tool reservation (`policy_edit` reserve; chat never unreserves).
+3. **`P10b` clause 3 (landing queue priority):** Two shared control places with landing prioritized over inquiry/review (`81477218`).
+4. **`A08c` (macOS/Windows OS-native resource limits):** Explicitly **deferred to post-v1** by owner decision; design constraint recorded for future implementation: **CPU limits must throttle, never kill an agent on normal CPU spikes.** (`P02b` WIP branch backup stays in v1.)
+5. **`H12v` (macOS Seatbelt Unix-socket network relay):** Explicitly **built for v1** (`949e7fab`, `00f099e9`).
+6. **`H12w` (Windows AppContainer SID-restricted named-pipe network relay):** Explicitly **built for v1** (`92a47736`, `33a729f8`, `9a21f5e9`).
+7. **Chat `ModelInterpreter` progressive-disclosure topic lookup:** Approved v2 design built (`e90bc067`), cutting base prompt by >90% (`15,149` chars, clearing Radiance's 2,048-token prefix-cache step) and enabling automatic `"control_vector": "auto"` on Radiance (`kind: "radiance"`).
+8. **`D04b` (sandbox-only code-navigation aids study):** Built (`b0f41870`) and wired for live Radiance Omni A/B evaluation (`d04b-radiance-runner.ts`).
+
+## 4. Known Limitations
+
+- **Process-level confinement on macOS & Windows:** Seatbelt (`darwin`) and native AppContainer (`win32`) are explicitly reported as weaker than Linux user namespaces (`weakerThanLinux: true`).
+- **Windows unattended operation:** Windows agent work runs only while the owner is signed in (non-elevated); unattended Windows service execution is out of scope for v1 by owner decision.
+- **macOS/Windows OS-native resource limits (`A08c`):** Deferred to post-v1; Linux cgroup/rlimit enforcement (`A08b`) is active in v1.
+- **Controller automatic failover:** No NimbleNewt-managed automatic controller failover in v1 (`K05`); promotion is an explicit, fenced, owner-authenticated action on the independent recovery endpoint.
+
+## 5. Gate-to-Evidence Map
+
+| Gate | Evidence File / Workflow |
+| --- | --- |
+| `A03b` / `G05` | `docs/nimblenewt/implementation-plan/evidence/g05-win32-real-hardware.json`, Exhaustive CI `G05 containment` (Linux/macOS/Windows) |
+| `G06` | `docs/nimblenewt/implementation-plan/evidence/g06-win32-real-hardware.json`, `own-hardware.yml` Windows evidence |
+| `Y02` / `Y03` | `scripts/y02-checkpoint.mjs`, `docs/nimblenewt/signoff/y02-checklist.md`, `y03-checklist.md` |
+| `W09` | `docs/nimblenewt/implementation-plan/evidence/w09-radiance-omni-qwen4-results.md` (and prior `w09-radiance-2.4-results.md`) |
+| `X01`–`X10` | `x01-evidence.md`, `x02-evidence.md`, `x03-evidence.md`, `x04-evidence.md`, `x05-evidence.md`, `x06-evidence.md`, `x07-evidence.md`, `x08-evidence.md`, `x10` campaign suite |
+| `D01` | `docs/nimblenewt/user-guide.md`, `getting-started.md`, `compatibility-and-support.md`, `standby-recovery.md` (`d01-user-guide.test.ts`) |
+
+## 6. Owner Publication Sign-Off
+
+- [ ] **Owner review & approval of release readiness and publication decision (`D03`)**
+  - Reviewer: ______________________
+  - Commit SHA: ____________________
+  - Date (UTC): ____________________

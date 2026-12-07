@@ -50,7 +50,7 @@ test("at the daily cap the owner's chat still answers: it reads the cap and rais
       const [read] = await say(q, [{ kind: "status", request: { kind: "chat_budget" }, evidence: q, basis: "owner" }]);
       assert.equal(read!.status, "answered", JSON.stringify(read));
       assert.match(read!.lines!.map((x) => x.text).join("\n"), /may use 100 tokens a day[\s\S]*used 5000 tokens/);
-      assert.ok(server.seen[0]!.system.includes("chat.budget.set(maxTokensPerDay") && server.seen[0]!.system.includes("chat_budget()"), "the shipped interpreter prompt lists the operation");
+      assert.ok(server.seen.some((s) => s.system.includes("chat.budget.set(maxTokensPerDay") && s.system.includes("chat_budget()")), "the shipped interpreter prompt lists the operation once its topic is loaded");
 
       // Raised in free words: shown first, applied on yes.
       const r = "raise your daily token cap to two million";
@@ -62,7 +62,7 @@ test("at the daily cap the owner's chat still answers: it reads the cap and rais
       assert.equal(applied!.status, "applied", JSON.stringify(applied));
       const after = (await call("chat.budget.get")).result.item;
       assert.equal(after.maxTokensPerDay, 2_000_000);
-      assert.equal(server.seen.length, 3, "every owner message reached the chat's model although the count was over the cap");
+      assert.equal(new Set(server.seen.map((s) => s.text)).size, 3, "every owner message reached the chat's model although the count was over the cap");
       assert.deepEqual({ tokens: after.tokens, calls: after.calls }, { tokens: 5000, calls: 1 }, "the chat's own calls are not counted against the cap");
     } finally { await l.close(); }
   } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }

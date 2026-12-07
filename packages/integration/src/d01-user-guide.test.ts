@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadConfig } from "@nimblenewt/config";
-import { launch, runTerminalChat, setupGreeting, STANDARD_ROLES, type EnvironmentFacts, type FilesystemDetector, type LauncherConfig, type LauncherSecrets } from "@nimblenewt/controller";
+import { launch, runTerminalChat, setupGreeting, STANDARD_ROLES, systemPromptForTopics, type EnvironmentFacts, type FilesystemDetector, type LauncherConfig, type LauncherSecrets } from "@nimblenewt/controller";
 
 // Card D01: the owner's user guide (docs/nimblenewt/user-guide.md) is kept true by running it. The example conversation in the guide is fed, line by line, to the real launcher and the real terminal chat; the
 // model behind the chat is a scripted stand-in (no model is called), so the test proves that every step the guide shows exists, is shown first where the guide says so, and ends where the guide says it ends,
@@ -136,7 +136,8 @@ test("the guide's example conversation, run line by line through the launcher an
   const fetch: typeof globalThis.fetch = async (_url, init) => {
     const body = JSON.parse(String(init?.body)) as { messages: { role: string; content: string }[] };
     const text = /OWNER:\n<<<\n([\s\S]*?)\n>>>/.exec(body.messages.find((m) => m.role === "user")!.content)?.[1] ?? "";
-    asked.push(text);
+    const sys = body.messages.find((m) => m.role === "system")?.content ?? "";
+    if (!sys.includes("Loaded topics (")) asked.push(text);
     const intents = table[text]?.() ?? [{ kind: "none", reason: "not in the guide" }];
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(intents) } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { status: 200, headers: { "content-type": "application/json" } });
   };
@@ -242,7 +243,8 @@ test("the guide's hand-off conversations, run line by line through the launcher 
   const fetch: typeof globalThis.fetch = async (_url, init) => {
     const body = JSON.parse(String(init?.body)) as { messages: { role: string; content: string }[] };
     const text = /OWNER:\n<<<\n([\s\S]*?)\n>>>/.exec(body.messages.find((m) => m.role === "user")!.content)?.[1] ?? "";
-    asked.push(text);
+    const sys = body.messages.find((m) => m.role === "system")?.content ?? "";
+    if (!sys.includes("Loaded topics (")) asked.push(text);
     const intents = table[text]?.() ?? [{ kind: "none", reason: "not in the guide" }];
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(intents) } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { status: 200, headers: { "content-type": "application/json" } });
   };
@@ -640,8 +642,9 @@ test("the guide's review policy sentences keep a tool for the owner through the 
     await call(live, "project.create", { name: "Garden" }, "p1");
     const ask = async (text: string): Promise<string> => { const out: string[] = []; await runTerminalChat({ controller: live.controller, ownerToken: live.ownerToken, input: lines([text]), write: (t) => out.push(t) }); return out.join("").replace(/\s+/g, " "); };
     const first = await ask(said[0]!);
-    // A real model learns this shape only from the interpreter prompt: it gives the change, both of the guide's sentences, and what to answer for a release.
-    for (const want of ['{"kind":"policy_edit","change":{"type":"reserve"', "type unreserve", ...said]) assert.ok(system.includes(want), `the interpreter prompt does not carry ${want}`);
+    // A real model learns this shape from the interpreter's policy topic (loaded on demand via lookup_topics): it gives the change, both of the guide's sentences, and what to answer for a release.
+    const policyPrompt = systemPromptForTopics(["approvals"]);
+    for (const want of ['{"kind":"policy_edit","change":{"type":"reserve"', "type unreserve", ...said]) assert.ok(policyPrompt.includes(want), `the interpreter prompt does not carry ${want}`);
     assert.match(first, /git-push will always ask you/, first);
     assert.ok(!/refused|not applied|not in the guide/i.test(first), first);
     const again = await ask(said[0]!);
@@ -692,8 +695,9 @@ test("the guide's sentences for the next documents reach the right page through 
     }
     const ask = async (text: string): Promise<string> => { const out: string[] = []; await runTerminalChat({ controller: live.controller, ownerToken: live.ownerToken, input: lines([text]), write: (t) => out.push(t) }); return out.join("").replace(/\s+/g, " "); };
     await ask(focus);
-    // A real model learns the rule only from the interpreter prompt.
-    for (const want of ["You do not see earlier answers", '"show me the next documents"', "the second page is after 30, the third page after 60", '"the documents after 60" is after 60']) assert.ok(system.includes(want), `the interpreter prompt does not carry ${want}`);
+    // A real model learns the rule from the interpreter's docs topic (loaded on demand via lookup_topics).
+    const docsPrompt = systemPromptForTopics(["docs"]);
+    for (const want of ["You do not see earlier answers", '"show me the next documents"', "the second page is after 30, the third page after 60", '"the documents after 60" is after 60']) assert.ok(docsPrompt.includes(want), `the interpreter prompt does not carry ${want}`);
     const want = { "show me the next documents": [30, "Showing documents 31 to 60 of 61"], "show the documents after 60": [60, "Showing documents 61 to 61 of 61"], "the third page of documents": [60, "Showing documents 61 to 61 of 61"] } as const;
     for (const text of said) {
       const [after, line] = want[text as keyof typeof want];
