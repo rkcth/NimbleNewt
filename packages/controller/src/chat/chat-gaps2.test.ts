@@ -7,7 +7,7 @@ import { DecisionService } from "../decisions/index.js";
 import { BlockerService } from "../domain/blockers.js";
 import { WaitService } from "../domain/waits.js";
 import { CHAT_OPS, GAPS_CHAT_ARGS, acceptedArgs, proposalReason } from "./commands.js";
-import { ModelInterpreter, type ModelCall } from "./model-interpreter.js";
+import { ModelInterpreter, fullReferencePrompt, topicsForOp, type ModelCall } from "./model-interpreter.js";
 import type { Outcome } from "./index.js";
 import { cid, openWorld, options, type World } from "./testing/harness.js";
 
@@ -85,8 +85,7 @@ const RULES: Record<string, Rule> = {
 const DERIVED = new Set(["access", "label"]);
 
 test("the operations are in the table, shown first, take names and words and never an ID of the model's own, and the prompt lists them", async () => {
-  let system = "";
-  await new ModelInterpreter({ complete: async (_r, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]).interpret({ text: "hi", quoted: [], focus: {}, proposals: [] });
+  const system = fullReferencePrompt();
   for (const op of Object.keys(GAPS_CHAT_ARGS)) {
     assert.equal(CHAT_OPS[op]?.mode, "propose", `${op} is a proposal`);
     assert.ok(proposalReason(op, {}, false, { profile: "autonomous", said: true, quoted: false }) !== undefined, `${op} says why it is shown first, whatever the profile`);
@@ -110,7 +109,11 @@ for (const backend of backends) {
         if (pendingAsk !== null && RULES[owner] === undefined) return JSON.stringify([{ kind: "answer", turnId: pendingAsk[1], choice: owner, evidence: owner, basis: "owner" }]);
         const rule = RULES[owner];
         if (rule === undefined) return JSON.stringify([{ kind: "none", reason: "no rule" }]);
-        const line = new RegExp(`(?:^|; )${rule.op.replace(/\./g, "\\.")}\\(([^)]*)\\) - `).exec(r.system);
+        const line = new RegExp(`(?:^|; |: )${rule.op.replace(/\./g, "\\.")}\\(([^)]*)\\) - `).exec(r.system);
+        if (line === null && !r.system.includes("Loaded topics (")) {
+          const topics = topicsForOp(rule.op);
+          if (topics.length > 0) return JSON.stringify([{ kind: "lookup", topics: [topics[0]] }]);
+        }
         if (line === null || !Object.keys(rule.args).every((k) => line[1]!.split(", ").includes(k))) return JSON.stringify([{ kind: "none", reason: "the prompt describes no way to do this" }]);
         for (const [k, v] of Object.entries(rule.args)) if (typeof v === "string" && !DERIVED.has(k) && !owner.toLowerCase().includes(v.toLowerCase())) violations.push(`${k}=${v}`);
         if (rule.invents === true) invented.push(owner);

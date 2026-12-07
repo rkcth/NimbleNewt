@@ -14,7 +14,7 @@ test("the interpreter is told how a hand-off section is cut and how the owner ma
   assert.equal(CHAT_OPS["handoff.marks.change"]?.mode, "apply", "marks only choose what stays in view; the rest stays in the archive, so the change applies at once");
   for (const k of ["taskId", "taskTitle", "add", "remove"]) assert.ok(acceptedArgs("handoff.marks.change")!.includes(k), k);
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["tasks"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "hello", quoted: [], focus: {}, proposals: [] } as never);
   assert.match(system, /handoff\.marks\.change\([^)]*add[^)]*remove[^)]*\) - Keep entries in the hand-off packages of task/);
   assert.match(system, /begins with \[cut: N of M entries, archive <id>\]/);

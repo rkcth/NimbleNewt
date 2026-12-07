@@ -14,7 +14,7 @@ test("the interpreter is told about workspace requests, with the operation and t
   assert.equal(CHAT_OPS["workspace.request"]?.mode, "propose", "changing a checkout is shown first in every profile");
   for (const k of ["operation", "taskId", "taskTitle", "reason"]) assert.ok(acceptedArgs("workspace.request")!.includes(k), k);
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["landing"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "hello", quoted: [], focus: {}, proposals: [] } as never);
   assert.match(system, /workspace\.request\([^)]*operation[^)]*\) - Change a task's checkout/);
   assert.match(system, /quarantine moves it aside for the owner and stops its attempt/);

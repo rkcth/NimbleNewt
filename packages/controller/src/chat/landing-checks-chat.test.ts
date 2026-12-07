@@ -16,7 +16,7 @@ const T = (c: string): string => c.repeat(40);
 
 test("the interpreter is told, in one sentence and the status list, how to read what the landing checks said (card P09)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["landing"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "hello", quoted: [], focus: {}, proposals: [] });
   assert.match(system, /\\?"Why did that not land\?\\?" or \\?"what did the checks say\?\\?" reads landing_checks \(the task by title, else the project\)/);
   assert.match(system, /landing_checks\(taskId\|taskTitle, projectId, after\) - owner only: /);

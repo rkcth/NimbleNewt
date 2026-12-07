@@ -206,7 +206,7 @@ test("setup readiness names a stored route whose window cannot start a task, wit
 
 test("the interpreter is told where the small-window warning appears, that a large reply limit raises the window a task needs, and the launcher's placeholder window", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["setup"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "help me get started", quoted: [], focus: {}, proposals: [] });
   assert.ok(system.includes("accepted with a warning, shown in the proposal before the owner agrees and in the setup list"), "the warning before yes");
   assert.ok(system.includes("a large reply limit set with routing.budget.set raises the window a task needs, and its proposal says so"), "the reply limit");

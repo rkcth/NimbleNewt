@@ -10,7 +10,7 @@ import { backends, stopServer } from "../domain/testing/backends.js";
 import { GrantService } from "../security/index.js";
 import { StatusService, STATUS_KINDS, type StatusRequest } from "../status/index.js";
 import { CHAT_OPS } from "./commands.js";
-import { ModelInterpreter, type ModelCall } from "./model-interpreter.js";
+import { ModelInterpreter, baseSystemPrompt, fullReferencePrompt, type ModelCall } from "./model-interpreter.js";
 import { cid, openWorld, options, type ApiExtra, type World } from "./testing/harness.js";
 
 // Chat-reachability gaps found by the 2026-11-22 audit (all owner-level, all through the real chat and `ModelInterpreter`): the read-only `backups` and `grants` views, `backup.now`, the system-filled backup scope
@@ -34,6 +34,9 @@ function standIn(table: Table, exempt: ReadonlySet<string> = new Set()): { model
       const make = table[owner];
       if (make === undefined) return JSON.stringify([{ kind: "none", reason: "nothing the prompt describes" }]);
       const intents = make(r.system, r.user) as Record<string, unknown>[];
+      if (intents.length === 0 && !r.system.includes("Loaded topics (")) {
+        return JSON.stringify([{ kind: "lookup", topics: ["backups", "grants"] }]);
+      }
       const own = owner.toLowerCase().replace(/\s+/g, " ");
       const walk = (value: unknown, key: string, where: string): void => {
         if (typeof value === "string") { if (!NOT_VALUES.has(key) && !exempt.has(key) && !own.includes(value.toLowerCase().replace(/\s+/g, " "))) violations.push(`${where}=${value} is not in "${owner}"`); }
@@ -56,11 +59,7 @@ const yes = (words: string) => (_system: string, user: string): unknown[] => {
   return open.length === 1 ? [intent("apply_proposal", { proposalId: open[0]![1] }, words)] : [{ kind: "none", reason: "no single open proposal" }];
 };
 const said = (outcomes: readonly { lines?: readonly { text: string }[]; message?: string }[]): string => outcomes.flatMap((o) => (o.lines ?? []).map((l) => l.text)).join("\n");
-const prompt = async (): Promise<string> => {
-  let system = "";
-  await new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]).interpret({ text: "hello there", quoted: [], focus: {}, proposals: [] });
-  return system;
-};
+const prompt = async (): Promise<string> => fullReferencePrompt();
 
 test("the interpreter prompt describes the backups and grants views, back-up-now and agent names from the one tables, and names no operation the chat refuses (audit 2026-11-22)", async () => {
   const system = await prompt();
@@ -87,7 +86,7 @@ test("the interpreter prompt describes the backups and grants views, back-up-now
   assert.match(system, /resource\.bind\([^)]*\) - Attach a repository or resource/);
   assert.match(system, /project\.plan\([^)]*\) - Set project due date, milestones/);
   assert.match(system, /agenda\.capture\([^)]*\) - Save a topic for a later meeting/);
-  assert.ok(system.length < 160_000, `the prompt stays near its size (${system.length})`);
+  assert.ok(baseSystemPrompt().length < 20_000, `the per-turn base prompt stays compact (${baseSystemPrompt().length})`);
 });
 
 test("the guide says what the chat does: rights are listed by asking in words and taken back by their ID; backups are read, made and changed in words", async () => {

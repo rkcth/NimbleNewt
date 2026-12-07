@@ -27,7 +27,7 @@ class Counting implements ModelCall {
 
 test("the interpreter prompt describes both operations from the tables, and the free-form ways to set, clear and read the cap", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["capacity"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "hello", quoted: [], focus: {}, proposals: [] });
   assert.ok(acceptedArgs("chat.budget.set")!.includes("maxTokensPerDay") && !acceptedArgs("chat.budget.set")!.includes("commandId"));
   assert.ok(system.includes(`chat.budget.set(${promptArgs("chat.budget.set").join(", ")}) - ${CHAT_OPS["chat.budget.set"]!.verb}`), "the operation line comes from the table");

@@ -18,7 +18,7 @@ const spare = { name: "spare", location: "cloud", paid: false, endpoint: "https:
 
 test("the interpreter prompt and the operation tables tell the model about a provider's kind, from the one table, and the kind is a fixed choice that need not be spelled in the owner's words (card W07 wiring)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["setup"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "my local server is a vLLM one", quoted: [], focus: {}, proposals: [] });
   assert.match(system, /kind only when the owner says what the model server is/);
   assert.match(system, /never guess it from a name or an address/);

@@ -308,7 +308,7 @@ test("retention holds the retirement ledger and agent records for good, and the 
   const { ModelInterpreter } = await import("../chat/model-interpreter.js");
   const { CHAT_OPS, acceptedArgs } = await import("../chat/index.js");
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, req) => { system = req.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, req) => { system = req.system; if (!req.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["agents"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "let Ann go", quoted: [], focus: {}, proposals: [] });
   for (const op of ["retirement.agent", "retirement.project", "retirement.project.restore"]) { assert.ok(system.includes(`${op}(`), op); assert.equal(CHAT_OPS[op]?.mode, "propose", `${op} is shown first`); }
   assert.ok(acceptedArgs("retirement.agent")!.includes("agentName") && acceptedArgs("retirement.agent")!.includes("reason"));

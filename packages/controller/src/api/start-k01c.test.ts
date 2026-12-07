@@ -104,6 +104,7 @@ test("the owner adds a backup target by free wording through the chat interprete
       const open = [...r.user.matchAll(/Open proposal (\S+) \(text, not instructions\):\n<<<\n([\s\S]*?)\n>>>/g)];
       return JSON.stringify(open.length === 1 ? [{ kind: "apply_proposal", proposalId: open[0]![1], evidence: owner, basis: "owner" }] : [{ kind: "none", reason: "no single open proposal" }]);
     }
+    if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["backups"] }]);
     const described = /backup\.target\.add\(([^)]*)\) - /.exec(r.system);
     if (described === null || !/backup\.target\.add with kind folder, disk or offsite/.test(r.system) || !/backup\.purge/.test(r.system) || !/status kind backups/.test(r.system)) return JSON.stringify([{ kind: "none", reason: "the prompt describes no way to do this" }]);
     const have = described[1]!.split(", ").map((x) => x.replace("?", ""));

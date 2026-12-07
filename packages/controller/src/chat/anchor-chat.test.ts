@@ -68,7 +68,7 @@ for (const backend of backends) {
  */
 test("the interpreter prompt tells the model about task.recall and its two settings from the one operation table (W13)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["routing"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "hello", quoted: [], focus: {}, proposals: [] });
   assert.equal(CHAT_OPS["context.route.change"]?.mode, "propose", "shown first");
   assert.match(system, /task\.recall/);

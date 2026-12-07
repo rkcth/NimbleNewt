@@ -40,7 +40,7 @@ test("the profile step of the chat setup explains the derived profile, recommend
 
 test("the interpreter is told that the first question is the profile and what its answers are (card U08)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["setup"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "help me get started", quoted: [], focus: {}, proposals: [] });
   assert.match(system, /explains the derived profile, recommends it for testing and development and asks whether to switch from strict/);
   assert.match(system, /answer to stay is one to strict \(also kept, so it is not asked again\)/);

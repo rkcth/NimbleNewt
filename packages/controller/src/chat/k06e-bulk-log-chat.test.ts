@@ -23,7 +23,7 @@ const SECRET = "words-between-agents-that-must-not-be-repeated";
 
 test("the interpreter prompt describes the bulk-log view and the new setting from the one status-kind table and the one operation table (card K06e)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["backups"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "how much room do the message logs use", quoted: [], focus: {}, proposals: [] });
   const kind = STATUS_KINDS["retention"]!;
   assert.ok(system.includes(`retention(${kind.keys.join(", ")}) - ${kind.about}`), "listed from the one table");

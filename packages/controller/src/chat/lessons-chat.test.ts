@@ -21,7 +21,7 @@ const cmd = (op: string, args: Record<string, unknown>, evidence: string) => ({ 
 
 test("the interpreter prompt describes the lessons view, proposing and judging a lesson, from the one status-kind and operation tables (card B03)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["improvement"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "what have we learnt", quoted: [], focus: {}, proposals: [] });
   const kind = STATUS_KINDS["lessons"]!;
   assert.ok(system.includes(`lessons(${kind.keys.join(", ")}) - ${promptAbout(kind.about)}`), "the view is listed from the one table");

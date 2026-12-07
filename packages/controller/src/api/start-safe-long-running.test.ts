@@ -265,6 +265,7 @@ test("the owner turns background work during meetings off and on through the cha
       const open = [...r.user.matchAll(/Open proposal (\S+) \(text, not instructions\):/g)];
       return JSON.stringify(open.length === 1 ? [{ kind: "apply_proposal", proposalId: open[0]![1], evidence: owner, basis: "owner" }] : [{ kind: "none", reason: "no single open proposal" }]);
     }
+    if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["meetings_policy"] }]);
     const template = /\{"kind":"policy_edit","change":\{"type":"setting","layer":"installation","key":<[^>]*meeting\.safeLongRunning[^>]*>.*?"basis":"owner"\}/.exec(r.system);
     if (template === null || meant === undefined) return JSON.stringify([{ kind: "none", reason: "the prompt describes no way to do this" }]);
     return `[${template[0].replace(/<[^>]*meeting\.safeLongRunning[^>]*>/, JSON.stringify("meeting.safeLongRunning")).replace("<the value>", String(meant)).replace("<their words, copied exactly>", JSON.stringify(owner))}]`;

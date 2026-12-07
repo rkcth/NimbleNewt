@@ -28,7 +28,7 @@ const lines = (outcomes: readonly { lines?: readonly { text: string }[] }[]): st
 
 test("the interpreter is told the administration views, that a secret value is never typed in chat, and where it goes instead (card U08)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["settings"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "what providers do I have?", quoted: [], focus: {}, proposals: [] });
   for (const kind of ["settings", "providers", "secrets", "sandbox"]) assert.match(system, new RegExp(`${kind}\\(`), `${kind} is a status kind the model is told`);
   assert.match(system, /A secret VALUE is never typed in chat/);

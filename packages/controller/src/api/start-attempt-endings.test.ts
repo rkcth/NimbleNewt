@@ -47,7 +47,8 @@ function fakeModel(seen: { system: string; user: string }[]) {
   return {
     complete: async (_route: string, request: { system: string; user: string }): Promise<string> => {
       seen.push(request);
-      const kinds = /request\.kind is one of \(with its keys; `a\|b` means either\): (.*)$/m.exec(request.system)?.[1] ?? "";
+      if (!request.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["tasks"] }]);
+      const kinds = [...request.system.matchAll(/request\.kind is one of \(with its keys; `a\|b` means either\): (.*)$/gm)].map((m) => m[1]).join("; ");
       const kind = kinds.split("; ").find((k) => /why did the last attempt stop or how far did it get/.test(k))?.split("(")[0];
       const words = /OWNER:\n<<<\n([\s\S]*?)\n>>>/.exec(request.user)?.[1] ?? "";
       const title = /Fix the parser/.exec(words)?.[0];
@@ -105,7 +106,7 @@ for (const store of stores) {
       };
       const why = await ask("m1", "why did the last attempt on Fix the parser stop?");
       // The interpreter's prompt lists the view with what it answers; the stand-in found it by that description.
-      assert.match(seen[0]!.system, /attempt_endings\(taskId\|taskTitle\) - how each attempt of a task ended or stands/);
+      assert.match(seen.at(-1)!.system, /attempt_endings\(taskId\|taskTitle\) - how each attempt of a task ended or stands/);
       const text = why.join("\n");
       assert.match(why[0]!, /^1 attempt\(s\) of Fix the parser on record, newest first\.$/);
       assert.match(text, new RegExp(`Attempt 1 \\(${attemptId}\\), agent ${annId} on route [^ ]+ as [^:]+: started [^;]+; it ended stopped early: the agent kept stopping before it said its work was done`));

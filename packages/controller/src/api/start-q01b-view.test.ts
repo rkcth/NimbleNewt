@@ -31,7 +31,8 @@ function fakeModel(seen: { system: string; user: string }[]) {
   return {
     complete: async (_route: string, request: { system: string; user: string }): Promise<string> => {
       seen.push(request);
-      const kinds = /request\.kind is one of \(with its keys; `a\|b` means either\): (.*)$/m.exec(request.system)?.[1] ?? "";
+      if (!request.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["reviews"] }]);
+      const kinds = [...request.system.matchAll(/request\.kind is one of \(with its keys; `a\|b` means either\): (.*)$/gm)].map((m) => m[1]).join("; ");
       const kind = kinds.split("; ").find((k) => /what was submitted on a task and where each piece stands/.test(k))?.split("(")[0];
       const words = /OWNER:\n<<<\n([\s\S]*?)\n>>>/.exec(request.user)?.[1] ?? "";
       const title = /Fix the parser/.exec(words)?.[0];
@@ -85,8 +86,8 @@ for (const store of stores) {
       assert.match((await ask("m0", "has anything been submitted on Fix the parser?"))[0]!, /^Nothing you may read has been submitted on Fix the parser yet/);
       const code = await record(ann, "s1", { kind: "code", role: "author", base: sha, tree, patchId: patch });
       const waiting = await ask("m1", "did anyone review the Fix the parser code yet?");
-      assert.match(seen[0]!.system, /submissions\(taskId\|taskTitle\) - what was submitted on a task and where each piece stands/);
-      assert.match(seen[0]!.system, /What was submitted on a task, in any words/, "the prompt describes the view with example words");
+      assert.match(seen.at(-1)!.system, /submissions\(taskId\|taskTitle\) - what was submitted on a task and where each piece stands/);
+      assert.match(seen.at(-1)!.system, /What was submitted on a task, in any words/, "the prompt describes the view with example words");
       assert.match(waiting[1]!, new RegExp(`^Newest code submission ${code} by ${ann.id} at \\S+: tree ${"b".repeat(12)}.*Review: none yet; it waits for a reviewer\\. Director sign-off: none\\.`));
       await record(rev, "s2", { kind: "review", role: "reviewer", subject: code, verdict: "approve" });
       await record(dee, "s3", { kind: "signoff", role: "director", subject: code, decision: "decline" });

@@ -167,7 +167,7 @@ test("a notice that cannot be raised now (the notification service refuses) stay
     for (const a of ["startupWindowSeconds", "startFailureLevel"]) assert.ok(acceptedArgs("release.staging.settings.set")!.includes(a), a);
     assert.ok(acceptedArgs("release.start.acknowledge")!.includes("releaseId"));
     let system = "";
-    await new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]).interpret({ text: "hello", quoted: [], focus: {}, proposals: [] } as never);
+    await new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["releases"] }]); return "[]"; } }, () => ["a/primary"]).interpret({ text: "hello", quoted: [], focus: {}, proposals: [] } as never);
     assert.match(system, /release\.staging\.settings\.set\([^)]*startupWindowSeconds, startFailureLevel[^)]*\)/);
     assert.match(system, /release\.start\.acknowledge\([^)]*releaseId[^)]*\)/);
 

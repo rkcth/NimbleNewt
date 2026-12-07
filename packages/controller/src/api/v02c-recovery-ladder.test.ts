@@ -181,7 +181,7 @@ test("the owner reaches stuck agents' concerns in free-form chat: lists them, ta
     assert.equal((await call(boot.token, "stall.concerns", { state: "dismissed" })).result.items.length, 1);
     // The interpreter is told about both, with their arguments.
     let system = "";
-    const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+    const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["events"] }]); return "[]"; } }, () => ["a/primary"]);
     await m.interpret({ text: "hello", quoted: [], focus: {}, proposals: [] } as never);
     assert.match(system, /recovery\.step\([^)]*concernId[^)]*action[^)]*\)/);
     assert.match(system, /stall\.decide\([^)]*concernId[^)]*decision[^)]*\)/);
@@ -345,7 +345,7 @@ test("the chat interpreter is told about automatic recovery steps: recovery.ladd
   assert.ok(acceptedArgs("recovery.ladder.set")!.includes("autoStep"));
   assert.ok(acceptedArgs("recovery.ladder.set")!.includes("autoStepMinutes"));
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["events"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "hello", quoted: [], focus: {}, proposals: [] } as never);
   assert.match(system, /recovery\.ladder\.set\([^)]*autoStep, autoStepMinutes[^)]*\) - [^;]*whether the controller takes the next one by itself after a time with no answer/);
   assert.equal(CHAT_OPS["recovery.ladder.set"]?.mode, "propose", "switching it on is shown first");

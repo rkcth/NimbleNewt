@@ -27,6 +27,7 @@ test("the owner switches backup encryption off and on by free wording through th
       const open = [...r.user.matchAll(/Open proposal (\S+) \(text, not instructions\):\n<<<\n([\s\S]*?)\n>>>/g)];
       return JSON.stringify(open.length === 1 ? [{ kind: "apply_proposal", proposalId: open[0]![1], evidence: owner, basis: "owner" }] : [{ kind: "none", reason: "no single open proposal" }]);
     }
+    if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["backups"] }]);
     const described = /backup\.encryption\.set\(([^)]*)\) - /.exec(r.system);
     if (described === null || !/use backup\.encryption\.set with enabled \(true or false\)/.test(r.system) || meant === undefined) return JSON.stringify([{ kind: "none", reason: "the prompt describes no way to do this" }]);
     const names = described[1]!.split(", ");

@@ -253,7 +253,7 @@ test("the chat is told the view and the notice text fits; the line cap matches t
   assert.ok("kept_secret_uses" in STATUS_KINDS);
   assert.equal(CHAT_LIMITS.statusLines, 30, "the status view's own cap mirrors the chat's");
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["grants"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "does anything still use a secret it should not?", quoted: [], focus: {}, proposals: [] });
   assert.match(system, /kept_secret_uses\(\) - owner only \(task T4b\)/);
   assert.equal(cutText("ab\u{1F600}", 3), "ab", "a pair is never cut in half");

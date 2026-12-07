@@ -193,9 +193,21 @@ export async function launch(options: LaunchOptions): Promise<Launched> {
   const chatEndpoint = (route: string): ModelEndpoint | undefined => {
     const e = endpoints.get(route.slice(0, route.indexOf("/")));
     if (e === undefined) return undefined;
-    return { url: e.endpoint, ...(e.credentialName === undefined ? {} : { headers: async () => { const key = await providerSecret(e.credentialName!); if (key === undefined) throw new Error(`the secret "${e.credentialName}" is not in the secret store`); return { authorization: `Bearer ${key}` }; } }) };
+    return { url: e.endpoint, ...(e.kind === undefined ? {} : { kind: e.kind }), ...(e.credentialName === undefined ? {} : { headers: async () => { const key = await providerSecret(e.credentialName!); if (key === undefined) throw new Error(`the secret "${e.credentialName}" is not in the secret store`); return { authorization: `Bearer ${key}` }; } }) };
   };
-  const model = new HttpModelCall({ ...(options.fetch === undefined ? {} : { fetch: options.fetch }), endpoint: chatEndpoint });
+  const model = new HttpModelCall({
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }), endpoint: chatEndpoint,
+    limits: async (route) => {
+      const kind = endpoints.get(route.slice(0, route.indexOf("/")))?.kind;
+      const isReasoning = kind === "radiance" || kind === "vllm" || kind === "llama-cpp";
+      const routes = live === undefined ? undefined : (await live.services.routing.get())?.routes;
+      const entry = routes !== undefined && Object.hasOwn(routes, route) ? routes[route] : undefined;
+      const replyTokens = entry?.maxTokens !== undefined ? Math.min(entry.maxTokens, 8192) : (isReasoning ? 4096 : 1500);
+      const ceilingTokens = entry?.maxTokens !== undefined ? replyTokens : (isReasoning ? 8192 : 4096);
+      const timeoutMs = isReasoning ? 90_000 : 60_000;
+      return { replyTokens, ceilingTokens, timeoutMs, ...(entry?.reasoningTokens === undefined ? {} : { reasoningTokens: Math.min(entry.reasoningTokens, replyTokens - 1) }), ...(kind === undefined ? {} : { kind }) };
+    },
+  });
   // The second agent's own client (W09 fixes): the same addresses and credentials, with each route's reply limit, ceiling, time limit and reasoning cap (`reviewerCallLimits`): the route's declared budget (card W07) when it has
   // one, larger defaults for the kinds that serve reasoning models, the old 1,500 tokens and 60 s otherwise. Read at each call, so a budget the owner changes applies to the next questioning.
   const reviewerHttp = new HttpModelCall({

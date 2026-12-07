@@ -28,7 +28,7 @@ const envOf = (agentId: string) => ({ agentId, revision: 1, observed: {}, dispos
 
 test("the interpreter prompt describes the experiments view, proposing, pinning, budget and concluding, from the one status-kind and operation tables (card B04)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["improvement"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "how are the experiments", quoted: [], focus: {}, proposals: [] });
   const kind = STATUS_KINDS["experiments"]!;
   assert.ok(system.includes(`experiments(${kind.keys.join(", ")}) - ${promptAbout(kind.about)}`), "the view is listed from the one table");

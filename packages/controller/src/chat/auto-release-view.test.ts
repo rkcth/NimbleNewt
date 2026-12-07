@@ -16,7 +16,7 @@ const T = (c: string): string => c.repeat(40);
 
 test("the interpreter is told that the submissions view gives the reason when the commit a reviewer's approval asks for by itself was refused or failed (card H12o, seventh slice)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["reviews"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "was the approved parser fix committed?", quoted: [], focus: {}, proposals: [] });
   assert.match(system, /or not yet, with the reason when the commit that a reviewer's approval asks for by itself was refused or failed; to commit it, propose workspace\.request/);
 });

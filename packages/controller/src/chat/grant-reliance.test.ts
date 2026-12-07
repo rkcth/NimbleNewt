@@ -31,7 +31,7 @@ async function running(w: World, projectId: string, title: string, agent: string
 
 test("the interpreter is told to ask what running work relies on a right, and that taking it back is shown first (follow-up to card T7)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["grants"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "would taking back that right stop anything?", quoted: [], focus: {}, proposals: [] });
   assert.match(system, /grant_reliance\(grantId\)/, "the status kind comes from the table");
   assert.match(system, /what is running that needs that right/);

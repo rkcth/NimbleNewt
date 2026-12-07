@@ -34,7 +34,8 @@ function fakeModel(seen: { system: string; user: string }[]) {
   return {
     complete: async (_route: string, request: { system: string; user: string }): Promise<string> => {
       seen.push(request);
-      const kinds = /request\.kind is one of \(with its keys; `a\|b` means either\): (.*)$/m.exec(request.system)?.[1] ?? "";
+      if (!request.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["reviews"] }]);
+      const kinds = [...request.system.matchAll(/request\.kind is one of \(with its keys; `a\|b` means either\): (.*)$/gm)].map((m) => m[1]).join("; ");
       const kind = kinds.split("; ").find((k) => /what was submitted on a task and where each piece stands/.test(k))?.split("(")[0];
       const words = /OWNER:\n<<<\n([\s\S]*?)\n>>>/.exec(request.user)?.[1] ?? "";
       const title = /Fix the parser|Solo work/.exec(words)?.[0];

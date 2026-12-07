@@ -20,7 +20,7 @@ const supported: EnvironmentFacts = { platform: "linux", arch: "x64", osRelease:
 test("the owner borrows the improvement reserve in chat, admission lends the place, the capacity view shows the borrow and its review date, and the owner ends it in chat (card B01)", async () => {
   // The interpreter is told the control exists, with its arguments, and the capacity view says it shows a borrow.
   let system = "";
-  await new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]).interpret({ text: "hello", quoted: [], focus: {}, proposals: [] });
+  await new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["capacity"] }]); return "[]"; } }, () => ["a/primary"]).interpret({ text: "hello", quoted: [], focus: {}, proposals: [] });
   assert.ok(system.includes("; capacity.borrow(reason, places, projectId, until, reviewBy, end) - Lend improvement places to urgent production, or end it;"), "the operation line is in the prompt");
   assert.match(STATUS_KINDS["capacity"]!.about, /an emergency borrow \(capacity\.borrow\) with its review date/);
 

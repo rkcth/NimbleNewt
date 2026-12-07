@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import { OPERATIONS } from "../api/operations.js";
 import { backends, stopServer } from "../domain/testing/backends.js";
 import { CHAT_OPS, LIFECYCLE_OPS, TITLE_KEYS, acceptedArgs } from "./commands.js";
-import { ModelInterpreter, type ModelCall } from "./model-interpreter.js";
+import { ModelInterpreter, fullReferencePrompt, type ModelCall } from "./model-interpreter.js";
 import { cid, openWorld } from "./testing/harness.js";
 
 // Room in the interpreter prompt (card "prompt headroom"). The operation list used to repeat ", taskTitle, prerequisiteTitle" on every line although only the operations that take a task ID or a prerequisite ID
@@ -25,8 +25,9 @@ const listed = (system: string, op: string): string[] => {
   return m[1]!.split(", ").filter((k) => k !== "");
 };
 
-// Pin: the prompt is about this long. The ceiling is 2,000 characters above what is now (a card that adds a control fits); the floor is 4,000 below it, so a large cut that dropped controls is seen too. Moving either is a decision.
-const SIZE = 154_560; // chat gaps2 154,137; Q02 leftovers +89; P09 landing checks view +334 (2026-11-23); Q02 stale approvals +197 (155,294 measured, 2026-11-26); C08 task-level override clause in the submissions kind +64 (155,678 measured, 2026-11-26); P03b finish: the "(card X)" references dropped from the status kinds' descriptions (-430), a right on one service resource in the grant sentences, `resource` on grant.create and service operations in the tools kind (+360), 156,461 measured (2026-11-26, 70 below what it was); its review: a "(card P09/P10)" reference dropped too (-15), 156,446 measured; B01 emergency borrow: the capacity.borrow line (+124), and in the capacity kind the borrow named while a repeated "all off" clause went (-4), 156,433 before and 156,553 measured (2026-11-27)
+// Pin: the always-on BASE_SYSTEM prompt (progressive disclosure, 2026-12-07) replaced the 156,553-char monolith.
+// Sized intentionally above Radiance's 2,048-token KV-cache checkpoint step (~15k chars ≈ ~3,780 tokens) while cutting >90% of per-turn tokens.
+const SIZE = 15_119;
 const CEILING = SIZE + 2_000;
 const FLOOR = SIZE - 4_000;
 
@@ -37,7 +38,7 @@ test("the prompt size is pinned: not above the ceiling (growth is a decision) an
 });
 
 test("a title key shows only beside the ID it stands in for, on exactly the operations that take that ID, and one sentence says how to give it", async () => {
-  const system = await promptText();
+  const system = fullReferencePrompt();
   assert.match(system, /Where an operation lists taskId\|taskTitle or prerequisiteId\|prerequisiteTitle, give the task or prerequisite as taskTitle or prerequisiteTitle instead, in the owner's own words and with no ID; an operation that lists neither takes no task title\./);
   assert.ok(system.includes("Operations, each as name(args; `a|b` means either): "), "the list says what a|b means, as the status list does");
   let withTask = 0, withPrerequisite = 0;
@@ -61,7 +62,7 @@ test("a title key shows only beside the ID it stands in for, on exactly the oper
 });
 
 test("the operation lines read as expected, written out by hand (not rebuilt with promptArgs): id|title where the operation takes the ID, no title key elsewhere, no projectName", async () => {
-  const system = await promptText();
+  const system = fullReferencePrompt();
   for (const line of [
     "; task.transition(taskId|taskTitle, expectedRevision, to) - Move task;",
     "; dependency.add(taskId|taskTitle, prerequisiteId|prerequisiteTitle, responsible) - Add dependency;",
@@ -81,13 +82,17 @@ for (const backend of backends) {
       const rule = /give the task or prerequisite as taskTitle or prerequisiteTitle instead/.test(r.system);
       const intent = (op: string, args: Record<string, unknown>) => ({ kind: "command", op, args, evidence: owner, basis: "owner" });
       const take = (op: string, keys: string[]): Record<string, string> | undefined => {
-        const m = new RegExp(`(?:^|; )${op.replace(/\./g, "\\.")}\\(([^)]*)\\) - `).exec(r.system);
+        const m = new RegExp(`(?:^|; |: )${op.replace(/\./g, "\\.")}\\(([^)]*)\\) - `).exec(r.system);
         if (m === null || !rule || !keys.every((k) => m[1]!.split(", ").includes(k))) return undefined;
         return {};
       };
       let intents: unknown[] = [];
       if (owner === "Water beans is ready") { const t = take("task.transition", ["taskId|taskTitle"]); if (t !== undefined) intents = [intent("task.transition", { taskTitle: "Water beans", to: "ready" })]; }
-      if (owner === "Dig the bed only after Buy seeds is done") { const t = take("dependency.add", ["taskId|taskTitle", "prerequisiteId|prerequisiteTitle"]); if (t !== undefined) intents = [intent("dependency.add", { taskTitle: "Dig the bed", prerequisiteTitle: "Buy seeds" })]; }
+      if (owner === "Dig the bed only after Buy seeds is done") {
+        const t = take("dependency.add", ["taskId|taskTitle", "prerequisiteId|prerequisiteTitle"]);
+        if (t === undefined && !r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["tasks"] }]);
+        if (t !== undefined) intents = [intent("dependency.add", { taskTitle: "Dig the bed", prerequisiteTitle: "Buy seeds" })];
+      }
       if (owner === "Plant the pea shoots is ready") intents = [intent("task.transition", { taskTitle: "Water beans", to: "ready" })];
       if (owner === "rename the garden project") intents = [intent("project.update", { taskTitle: "Water beans", name: "Yard" })];
       if (owner === "rename the Garden project to Yard, as in Water beans") intents = [intent("project.update", { projectName: "Garden", taskTitle: "Water beans", name: "Yard" })];

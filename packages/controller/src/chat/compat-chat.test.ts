@@ -81,7 +81,7 @@ test("a waiting migration lists the attempts a restart would interrupt, and what
 
 test("the interpreter is told the compatibility status kind and what it answers (card U08)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["capacity","settings"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "are my workers up to date?", quoted: [], focus: {}, proposals: [] });
   assert.match(system, /compatibility\(/, "the kind is listed");
   assert.match(system, /agents and operations each finding touches is the status kind compatibility/);

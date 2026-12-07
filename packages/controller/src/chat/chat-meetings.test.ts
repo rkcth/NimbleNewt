@@ -80,7 +80,8 @@ for (const backend of backends) {
         if (rule === undefined) return JSON.stringify([{ kind: "none", reason: "no rule" }]);
         if (rule.status !== undefined) return JSON.stringify([{ kind: "status", request: rule.status, evidence: owner, basis: "owner" }]);
         // Only an operation whose line is in the prompt with every argument it is given (the prompt is all the stand-in knows).
-        const line = new RegExp(`(?:^|; )${rule.op!.replace(/\./g, "\\.")}\\(([^)]*)\\) - `).exec(r.system);
+        const line = new RegExp(`(?:^|; |: )${rule.op!.replace(/\./g, "\\.")}\\(([^)]*)\\) - `).exec(r.system);
+        if (line === null && !r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["meetings_schedule"] }]);
         if (line === null || !Object.keys(rule.args!).every((k) => line[1]!.split(", ").includes(k))) return JSON.stringify([{ kind: "none", reason: "the prompt describes no way to do this" }]);
         const walk = (v: unknown, key: string): void => {
           if (typeof v === "string" && !DERIVED.has(key) && !owner.toLowerCase().includes(v.toLowerCase())) violations.push(`${key}=${v}`);

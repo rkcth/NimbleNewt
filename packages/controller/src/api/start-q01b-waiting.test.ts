@@ -31,7 +31,8 @@ function fakeModel(seen: { system: string; user: string }[]) {
   return {
     complete: async (_route: string, request: { system: string; user: string }): Promise<string> => {
       seen.push(request);
-      const kinds = /request\.kind is one of \(with its keys; `a\|b` means either\): (.*)$/m.exec(request.system)?.[1] ?? "";
+      if (!request.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["reviews"] }]);
+      const kinds = [...request.system.matchAll(/request\.kind is one of \(with its keys; `a\|b` means either\): (.*)$/gm)].map((m) => m[1]).join("; ");
       const kind = kinds.split("; ").find((k) => /the code waiting across a project/.test(k))?.split("(")[0];
       const words = /OWNER:\n<<<\n([\s\S]*?)\n>>>/.exec(request.user)?.[1] ?? "";
       if (kind === undefined || !/waiting/.test(words)) return JSON.stringify([{ kind: "none", reason: "no view fits" }]);
@@ -89,8 +90,8 @@ for (const store of stores) {
       };
 
       assert.match((await ask("m0", "is any code waiting for a reviewer?"))[0]!, /^No unfinished task of this project has code you may read that is waiting/);
-      assert.match(seen[0]!.system, /submissions_project\(projectId\) - the code waiting across a project/);
-      assert.match(seen[0]!.system, /What code is waiting across the project, in any words/, "the prompt describes the view with example words");
+      assert.match(seen.at(-1)!.system, /submissions_project\(projectId\) - the code waiting across a project/);
+      assert.match(seen.at(-1)!.system, /What code is waiting across the project, in any words/, "the prompt describes the view with example words");
       const first = await record(ann, "s1", parser, { kind: "code", role: "author", base: sha, tree, patchId: patch });
       const second = await record(bob, "s2", lexer, { kind: "code", role: "author", base: sha, tree: "d".repeat(40), patchId: patch });
       await record(rev, "s3", lexer, { kind: "review", role: "reviewer", subject: second, verdict: "approve" });

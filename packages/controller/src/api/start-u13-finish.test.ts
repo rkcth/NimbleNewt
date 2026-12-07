@@ -303,7 +303,8 @@ test("the owner asks in free words what became of a task's assignment, through t
   const model = {
     complete: async (_route: string, request: { system: string; user: string }): Promise<string> => {
       seen.push(request);
-      const kinds = /request\.kind is one of \(with its keys; `a\|b` means either\): (.*)$/m.exec(request.system)?.[1] ?? "";
+      if (!request.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["settings"] }]);
+      const kinds = [...request.system.matchAll(/request\.kind is one of \(with its keys; `a\|b` means either\): (.*)$/gm)].map((m) => m[1]).join("; ");
       const kind = kinds.split("; ").find((k) => /what became of the latest assignment or transfer of a task/.test(k))?.split("(")[0];
       const words = /OWNER:\n<<<\n([\s\S]*?)\n>>>/.exec(request.user)?.[1] ?? "";
       const found = /assignment of (Fix the parser|Prune|Paint the shed)/.exec(words);
@@ -328,7 +329,7 @@ test("the owner asks in free words what became of a task's assignment, through t
     const ask = async (messageId: string, text: string) => (await c.chat!.submit(boot.token, { messageId, text })).outcomes[0] as unknown as { status: string; lines?: readonly { text: string }[] };
     const said = await ask("m1", "what became of the assignment of Fix the parser?");
     assert.equal(said.status, "answered", JSON.stringify(said));
-    assert.match(seen[0]!.system, /command_state\(taskId\|taskTitle\) - what became of the latest assignment or transfer of a task/);
+    assert.match(seen.at(-1)!.system, /command_state\(taskId\|taskTitle\) - what became of the latest assignment or transfer of a task/);
     assert.match(said.lines!.map((l) => l.text).join(" "), /The latest assignment of Fix the parser \(generation 1\) is accepted/);
     const viewed = (await c.api.handle(boot.token, { v: 1, op: "status.ask", args: { request: { kind: "command_state", taskId: fix } } } as never)) as any;
     assert.deepEqual(viewed.result.item.lines.map((l: { text: string }) => l.text), said.lines!.map((l) => l.text), "the state API says the same");

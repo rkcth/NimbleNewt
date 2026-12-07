@@ -23,6 +23,7 @@ test("the owner reads the backup settings and the backups that exist, and takes 
       const open = [...r.user.matchAll(/Open proposal (\S+) \(text, not instructions\):/g)];
       return JSON.stringify(open.length === 1 ? [{ kind: "apply_proposal", proposalId: open[0]![1], evidence: owner, basis: "owner" }] : [{ kind: "none", reason: "no single open proposal" }]);
     }
+    if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["backups"] }]);
     if (!/backups\(limit, after\)/.test(r.system) || !/backup\.now\(/.test(r.system)) return JSON.stringify([{ kind: "none", reason: "the prompt describes no way to do this" }]);
     if (own.includes("back up now")) return JSON.stringify([{ kind: "command", op: "backup.now", args: {}, evidence: owner, basis: "owner" }]);
     const request: Record<string, unknown> = { kind: "backups" };

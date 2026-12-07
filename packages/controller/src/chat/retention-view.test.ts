@@ -16,7 +16,7 @@ const ask = (request: Record<string, unknown>, evidence: string, basis = "owner"
 
 test("the interpreter prompt tells the model the retention view answers room, reserve, quota, backup and deletion questions, from the one status-kind table; the API's table says the same (card K06d)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["backups"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "how much room is left", quoted: [], focus: {}, proposals: [] });
   const kind = STATUS_KINDS["retention"]!;
   assert.deepEqual(kind.keys, [], "it takes no arguments");

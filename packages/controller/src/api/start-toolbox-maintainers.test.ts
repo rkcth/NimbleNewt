@@ -19,6 +19,7 @@ test("toolbox maintainers (card T08): the owner asks who may decide proposals in
   const prompts: string[] = [];
   const model = { complete: async (_route: string, r: { system: string; user: string }): Promise<string> => {
     prompts.push(r.system);
+    if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["toolbox"] }]);
     const owner = /OWNER:\n<<<\n([\s\S]*?)\n>>>/.exec(r.user)![1]!;
     const intent = (request: Record<string, unknown>) => JSON.stringify([{ kind: "status", request: { kind: "toolbox_maintainers", ...request }, evidence: owner, basis: "owner" }]);
     // The model is told in its prompt how to read the kind (the guide's sentences are routed by this text alone): a tool the owner names, and a count the owner gives.
@@ -66,7 +67,7 @@ test("toolbox maintainers (card T08): the owner asks who may decide proposals in
     assert.match(text, new RegExp(`"Maya" \\(${maya.pid}\\) holds toolbox\\.manage for every project, so it may decide proposals for any shared tool; 1 proposal waits for a decision it may make\\.`));
     assert.match(text, new RegExp(`"Pat" \\(${pat.pid}\\) holds toolbox\\.manage for the projects "Orchard" \\(${other}\\), so it may decide proposals only for shared tools made for those projects alone; no proposal waits`));
     assert.doesNotMatch(text, /Cody|Garden/, "an agent without the right is not listed");
-    assert.match(prompts[0]!, /toolbox_maintainers \(name: one tool in the owner.s own words; it shows 10 at a time, so the next ones are after 10, then after 20\)/, "the interpreter prompt describes the kind");
+    assert.match(prompts.at(-1)!, /toolbox_maintainers \(name: one tool in the owner.s own words; it shows 10 at a time, so the next ones are after 10, then after 20\)/, "the interpreter prompt describes the kind");
 
     // A tool named in the owner's words narrows the list to those whose right covers it; Pat's right does not cover a tool made for coders.
     const one = (await say("who can approve the proposals for the lint tool?"))[0];

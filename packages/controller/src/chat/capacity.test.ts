@@ -72,7 +72,7 @@ test("the chat is told there is a capacity view: the interpreter's list of statu
   assert.deepEqual([...kind.keys], [], "and it asks for nothing beyond the kind");
   assert.match(kind.about, /capacity settings in force/);
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["capacity"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "what are my capacity limits?", quoted: [], focus: {}, proposals: [] });
   assert.ok(system.includes(`capacity(${kind.keys.join(", ")}) - ${kind.about}`), "the model is told the kind, the arguments it takes and what it shows");
   assert.ok(OPERATIONS.find((o) => o.name === "status.ask")!.summary.includes("`capacity`"), "status.ask describes the same kind, so the two lists cannot drift apart");

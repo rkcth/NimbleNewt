@@ -44,7 +44,7 @@ for (const backend of backends) {
 // Card K06c (context archives): the owner reaches the note-archive rule in free words. The model is told the value by name and what it removes, from the same table the answer is checked against.
 test("the interpreter is told the note-archive retention value by name, with what it removes, and the chat accepts it as a shown-first retention change (card K06c)", async () => {
   let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
+  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; if (!r.system.includes("Loaded topics (")) return JSON.stringify([{ kind: "lookup", topics: ["backups"] }]); return "[]"; } }, () => ["a/primary"]);
   await m.interpret({ text: "throw away the saved full text of old cut notes after 60 days", quoted: [], focus: {}, proposals: [] });
   const line = system.split("; ").find((l) => l.startsWith("retention.settings.set("));
   assert.ok(line !== undefined && line.includes("noteArchiveDays"), "named in the arguments");

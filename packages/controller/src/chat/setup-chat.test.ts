@@ -3,14 +3,12 @@ import { test } from "node:test";
 import { OPERATIONS } from "../api/operations.js";
 import { STATUS_KINDS } from "../status/index.js";
 import { CHAT_OPS, acceptedArgs, promptArgs } from "./commands.js";
-import { ModelInterpreter } from "./model-interpreter.js";
+import { promptViaLookup } from "./model-interpreter.js";
 
 // Card U14 and the owner's rule that everything is reachable by free-form chat: the model is told about the setup walk-through, the project's host and CI, and the provider editing,
 // derived from the same tables the answer is checked against.
 test("the interpreter prompt tells the model about the first-run setup: the setup view, versionControl on projects, provider editing with credential NAMES, and that no key goes in a field (card U14)", async () => {
-  let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
-  await m.interpret({ text: "help me get started", quoted: [], focus: {}, proposals: [] });
+  const system = await promptViaLookup(["setup"]);
   const kind = STATUS_KINDS["setup"]!;
   assert.ok(kind !== undefined);
   assert.ok(system.includes(`setup(${kind.keys.join(", ")}) - ${kind.about}`), "the setup view is a listed status kind");
@@ -32,9 +30,7 @@ test("the setup steps are never applied unshown in the strict profile, and the p
     assert.ok(Object.hasOwn(CHAT_OPS, op), `${op} is a chat operation`);
     assert.notEqual(CHAT_OPS[op]?.mode, "apply", `${op} must be shown first in the strict profile`);
   }
-  let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
-  await m.interpret({ text: "set me up", quoted: [], focus: {}, proposals: [] });
+  const system = await promptViaLookup(["setup"]);
   assert.match(system, /notifications\.configure for how they want to hear from the team/);
   assert.match(system, /budgets and time limits are offered once and left off/);
   assert.match(system, /nothing is applied until the owner says yes in their own words/);
@@ -43,9 +39,7 @@ test("the setup steps are never applied unshown in the strict profile, and the p
 
 // Card U14b: credentials for agents and hosts and the local worker host are reachable in free words: the model is told about them from the same tables the answer is checked against.
 test("the interpreter prompt tells the model about credentials for agents and hosts (shown first, shown once, never typed into the chat) and the local worker host switch; both are always shown first (card U14b)", async () => {
-  let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
-  await m.interpret({ text: "I want my laptop to run agents", quoted: [], focus: {}, proposals: [] });
+  const system = await promptViaLookup(["setup"]);
   for (const op of ["credential.issue", "credential.revoke", "host.local.set"]) {
     assert.ok(Object.hasOwn(CHAT_OPS, op), `${op} is a chat operation`);
     assert.equal(CHAT_OPS[op]?.mode, "propose", `${op} is shown first in every profile`);
@@ -67,9 +61,7 @@ test("the interpreter prompt tells the model about credentials for agents and ho
 
 // Card M05 and the owner's rule that everything is reachable by free-form chat: the model is told that a finished meeting's outcomes can be handed back and that the meeting can ask the owner about the decisions it left open.
 test("the interpreter prompt tells the model how to have a meeting hand its outcomes back and ask the owner about deferred decisions, from the one operation table (card M05)", async () => {
-  let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
-  await m.interpret({ text: "ask me about what the sync left open", quoted: [], focus: {}, proposals: [] });
+  const system = await promptViaLookup(["meetings_run"]);
   const op = "meeting.record.outcomes";
   assert.equal(CHAT_OPS[op]?.mode, "propose", "it settles agenda topics and may fill the owner's inbox: shown first");
   assert.ok(OPERATIONS.some((o) => o.name === op && o.kind === "command"), "it is an operation of the API");
@@ -84,9 +76,7 @@ test("the interpreter prompt tells the model how to have a meeting hand its outc
 
 // Card M05b and the owner's rule that everything is reachable by free-form chat: what the chair read from absent members' desks is asked for through the status view, which the interpreter prompt lists from the one table.
 test("the interpreter prompt lists the status view of the chair's desk reads, and the API has the query (card M05b)", async () => {
-  let system = "";
-  const m = new ModelInterpreter({ complete: async (_route, r) => { system = r.system; return "[]"; } }, () => ["a/primary"]);
-  await m.interpret({ text: "what did the chair read from Ben's desk?", quoted: [], focus: {}, proposals: [] });
+  const system = await promptViaLookup(["meetings_run"]);
   assert.ok(STATUS_KINDS["meeting_desk_reads"] !== undefined, "a status view");
   assert.match(system, /meeting_desk_reads/);
   assert.match(system, /what a meeting's chair read from absent members' desks and shared working notes/);
