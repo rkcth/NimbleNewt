@@ -28,6 +28,38 @@ test("every clause with a ticked step naming a test file of the change and one o
   assert.equal(clausePlanProblem(["x"], report("- [ ] C1: later\r\n- [x] C1: packages/controller/src/chat/chat.test.ts \"a preview is one line\"\r\n")), undefined);
 });
 
+test("a template-literal test title matches both its source spelling and concrete runtime names from test output, while rejecting partial names and degenerate templates", () => {
+  const f: ChangedTestsReport["files"] = [{
+    path: "packages/controller/src/chat/landing-proposal.test.ts",
+    built: "packages/controller/dist/chat/landing-proposal.test.js",
+    titles: [
+      "${backend.name}: confirming applies exactly the checks that were shown",
+      "handles ${kind} records with exact revision checks",
+      "${x}: too short",
+    ],
+  }];
+  for (const quotedName of [
+    "${backend.name}: confirming applies exactly the checks that were shown",
+    "SQLite: confirming applies exactly the checks that were shown",
+    "PostgreSQL: confirming applies exactly the checks that were shown",
+    "SQLite on a worker thread: confirming applies exactly the checks that were shown",
+    "confirming applies exactly the checks that were shown",
+    "handles proposal records with exact revision checks",
+  ]) {
+    assert.equal(clausePlanProblem(["c1"], report(`- [x] C1: packages/controller/src/chat/landing-proposal.test.ts "${quotedName}"`, f)), undefined, quotedName);
+  }
+  for (const rejected of [
+    "SQLite: confirming applies",
+    "SQLite: confirming applies exactly the checks that were shown (extra)",
+    ": confirming applies exactly the checks that were shown",
+    "handles  records with exact revision checks",
+    "anything: too short",
+    "too short",
+  ]) {
+    assert.match(clausePlanProblem(["c1"], report(`- [x] C1: packages/controller/src/chat/landing-proposal.test.ts "${rejected}"`, f))!, /none of its tests by name in quotes/, rejected);
+  }
+});
+
 test("an apostrophe in the step or in the name does not hide a name quoted in another style (second review: one alternation paired can't with doesn't and swallowed the opening double quote)", () => {
   const f: ChangedTestsReport["files"] = [{ path: "src/a.test.ts", built: "dist/a.test.js", titles: ["doesn't cut a pair", "cuts whole"] }];
   for (const step of [

@@ -56,6 +56,70 @@ const spellings = (title: string): string[] => {
   return plain === t ? [t] : [t, plain];
 };
 
+const MIN_TEMPLATE_LITERAL_CHARS = 12;
+const MAX_TEMPLATE_SLOTS = 8;
+const MAX_SLOT_VALUE_CHARS = 80;
+
+/**
+ * Splits a JS template test title (such as `` `${backend.name}: confirming applies...` ``) into its literal segments around `${...}` interpolations.
+ * Returns `undefined` when there is no valid interpolation, more than `MAX_TEMPLATE_SLOTS` interpolations, or fewer than `MIN_TEMPLATE_LITERAL_CHARS` non-whitespace literal characters (fail closed).
+ */
+function templateParts(title: string): readonly string[] | undefined {
+  if (!title.includes("${")) return undefined;
+  const parts: string[] = [];
+  let i = 0;
+  let slots = 0;
+  while (i < title.length) {
+    const start = title.indexOf("${", i);
+    if (start < 0) { parts.push(title.slice(i)); break; }
+    if (++slots > MAX_TEMPLATE_SLOTS) return undefined;
+    const end = title.indexOf("}", start + 2);
+    if (end < 0 || end === start + 2 || end - start > MAX_SLOT_VALUE_CHARS) return undefined;
+    const expr = title.slice(start + 2, end);
+    if (expr.includes("{") || expr.includes("\n") || expr.includes("\r")) return undefined;
+    parts.push(title.slice(i, start));
+    i = end + 1;
+    if (i === title.length) parts.push("");
+  }
+  if (slots === 0) return undefined;
+  let literalChars = 0;
+  for (const p of parts) for (const ch of p) if (!/\s/.test(ch)) literalChars++;
+  return literalChars >= MIN_TEMPLATE_LITERAL_CHARS ? parts : undefined;
+}
+
+/** Whether a quoted runtime test name (e.g. from `node --test` output) matches a template test title's literal parts in order. Linear and bounded. */
+function matchesTemplate(parts: readonly string[], quote: string): boolean {
+  const first = parts[0]!;
+  const last = parts[parts.length - 1]!;
+  // Multi-backend tests in the form `${backend.name}: <description>` also match `<description>` when copied without the backend prefix.
+  if (parts.length === 2 && first === "" && /^:\s+/.test(last)) {
+    const stripped = last.replace(/^:\s+/, "");
+    if (stripped.replace(/\s+/g, "").length >= MIN_TEMPLATE_LITERAL_CHARS && quote === stripped) return true;
+  }
+  if (!quote.startsWith(first) || !quote.endsWith(last)) return false;
+  let pos = first.length;
+  const limit = quote.length - last.length;
+  if (limit < pos) return false;
+  for (let p = 1; p < parts.length - 1; p++) {
+    const seg = parts[p]!;
+    const found = quote.indexOf(seg, pos + 1);
+    if (found < 0 || found - pos > MAX_SLOT_VALUE_CHARS || found + seg.length > limit) return false;
+    pos = found + seg.length;
+  }
+  const tailSlotLen = limit - pos;
+  return tailSlotLen >= 1 && tailSlotLen <= MAX_SLOT_VALUE_CHARS;
+}
+
+function titleMatchesQuotes(title: string, quotes: ReadonlySet<string>): boolean {
+  for (const s of spellings(title)) {
+    if (quotes.has(s)) return true;
+    const parts = templateParts(s);
+    if (parts === undefined) continue;
+    for (const q of quotes) if (matchesTemplate(parts, q)) return true;
+  }
+  return false;
+}
+
 type Verdict = { kind: "ok" } | { kind: "missing" } | { kind: "unticked" } | { kind: "no-file" } | { kind: "no-name"; file: string; titles: readonly string[] };
 
 function judgeClause(steps: readonly Step[] | undefined, files: ChangedTestsReport["files"]): Verdict {
@@ -65,7 +129,7 @@ function judgeClause(steps: readonly Step[] | undefined, files: ChangedTestsRepo
     if (!step.ticked) continue;
     const named = files.filter((f) => step.text.includes(f.path)).slice(0, CLAUSE_PLAN_LIMITS.filesPerStep);
     if (named.length === 0) { if (best.kind === "unticked") best = { kind: "no-file" }; continue; }
-    for (const f of named) if (f.titles.some((t) => spellings(t).some((s) => step.quotes.has(s)))) return { kind: "ok" };
+    for (const f of named) if (f.titles.some((t) => titleMatchesQuotes(t, step.quotes))) return { kind: "ok" };
     best = { kind: "no-name", file: named[0]!.path, titles: named[0]!.titles };
   }
   return best;
