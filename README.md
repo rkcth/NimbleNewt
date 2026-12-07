@@ -93,7 +93,7 @@ Suspend must settle or explicitly track in-flight operations before declaring re
 
 ## Roadmap
 
-NimbleNewt is built in 22 major parts. Open a part to see its cards, what each needs and how far each is. Within a part, cards are listed in dependency order, and each shows its phase ("P7" is the seventh step of the longest dependency chain): a card needs only cards from earlier phases, so cards in one phase can proceed in parallel. Card IDs match the [executable task plan](docs/nimblenewt/implementation-plan/task-plan.md). Progress: **328 of 367 tasks implemented**.
+NimbleNewt is built in 22 major parts. Open a part to see its cards, what each needs and how far each is. Within a part, cards are listed in dependency order, and each shows its phase ("P7" is the seventh step of the longest dependency chain): a card needs only cards from earlier phases, so cards in one phase can proceed in parallel. Card IDs match the [executable task plan](docs/nimblenewt/implementation-plan/task-plan.md). Progress: **356 of 367 tasks implemented**.
 
 > Implementation began on the owner's instruction of 2026-10-19 to begin working on the project, on the Pi-first path; N00's formal scope and budget record is still an open owner item.
 
@@ -105,40 +105,40 @@ Legend: `[x]` implemented, reviewed by a separate AI session, CI green (not a hu
 
 | Part | Progress | Done |
 | --- | --- | --- |
-| Scope and early proofs | `▓▓▓▓▓▓▓▓▓░░░` 75% | 3 of 4 |
+| Scope and early proofs | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 4 of 4 |
 | Foundation: storage, configuration and builds | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 19 of 19 |
-| Pi runtime and inference caching | `▓▓▓▓▓▓▓▓▓▓▓░` 92% | 23 of 25 |
+| Pi runtime and inference caching | `▓▓▓▓▓▓▓▓▓▓▓░` 96% | 24 of 25 |
 | Projects, tasks and reliable work | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 11 of 11 |
 | Pause, suspend and resume | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 30 of 30 |
-| Security: identity, approvals and sandboxing | `▓▓▓▓▓▓▓▓▓▓░░` 86% | 19 of 22 |
+| Security: identity, approvals and sandboxing | `▓▓▓▓▓▓▓▓▓▓▓░` 95% | 21 of 22 |
 | Context and memory | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 33 of 33 |
 | State API and MCP state | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 3 of 3 |
 | Model routing, fallback and cost | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 13 of 13 |
 | Owner chat and web UI | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 20 of 20 |
-| Workers, dispatch and teams | `▓▓▓▓▓▓▓▓▓▓▓░` 92% | 48 of 52 |
+| Workers, dispatch and teams | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 52 of 52 |
 | Agent messaging | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 9 of 9 |
 | Health and recovery | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 6 of 6 |
 | Meetings | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 32 of 32 |
 | Tools and skills | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 19 of 19 |
-| Projects, repositories and workspaces | `▓▓▓▓▓▓▓▓▓░░░` 77% | 14 of 18 |
+| Projects, repositories and workspaces | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 18 of 18 |
 | Quality: deliverables, QA and defects | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 5 of 5 |
-| Balancing delivery and improvement | `░░░░░░░░░░░░` 0% | 0 of 1 |
-| Learning and improvement | `░░░░░░░░░░░░` 0% | 0 of 5 |
-| Backup, updates and operations | `▓▓▓▓▓▓▓▓▓▓░░` 83% | 15 of 18 |
-| Test campaigns and platforms | `▓▓▓░░░░░░░░░` 31% | 5 of 16 |
-| Release | `▓▓░░░░░░░░░░` 16% | 1 of 6 |
+| Balancing delivery and improvement | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 1 of 1 |
+| Learning and improvement | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 5 of 5 |
+| Backup, updates and operations | `▓▓▓▓▓▓▓▓▓▓▓▓` 100% | 18 of 18 |
+| Test campaigns and platforms | `▓▓▓▓▓▓▓▓░░░░` 68% | 11 of 16 |
+| Release | `▓▓▓▓░░░░░░░░` 33% | 2 of 6 |
 
 ### The parts in detail
 
 <details>
-<summary><strong>Scope and early proofs</strong> — ▓▓▓▓▓▓▓▓▓░░░ 3 of 4</summary>
+<summary><strong>Scope and early proofs</strong> — ▓▓▓▓▓▓▓▓▓▓▓▓ 4 of 4</summary>
 
 The accepted scope and the experiments that proved the foundations (durable engine, remote stop and failover).
 
 - [x] **G01** · P1 · Record accepted scope and experiment prerequisites — recorded; open owner decisions (N00 budget, PostgreSQL versions, minimum OS versions) listed in the record
 - [x] **G07** · P2 · Record current architecture and executable task manifest _(needs G01)_
 - [x] **G04** · P31 · Prove supporting durable engine integration _(needs S09, F04d, F04f, F04g, G09)_
-- [ ] **G08** · P39 · Prove remote stop and failover authority contracts _(needs H09, K05)_
+- [x] **G08** · P39 · Prove remote stop and failover authority contracts _(needs H09, K05)_
 
 </details>
 
@@ -170,7 +170,7 @@ The controller's transactional storage (SQLite and PostgreSQL), versioned config
 </details>
 
 <details>
-<summary><strong>Pi runtime and inference caching</strong> — ▓▓▓▓▓▓▓▓▓▓▓░ 23 of 25</summary>
+<summary><strong>Pi runtime and inference caching</strong> — ▓▓▓▓▓▓▓▓▓▓▓░ 24 of 25</summary>
 
 The pinned Pi adapter, how it is upgraded, and the per-backend cache tuning that makes switching context cheap.
 
@@ -189,7 +189,7 @@ The pinned Pi adapter, how it is upgraded, and the per-backend cache tuning that
 - [x] **W02** · P34 · Tell how a Pi turn ended, from the worker to the dispatcher _(needs W01)_
 - [x] **W03** · P35 · A natural stop is not success: end the attempt stopped early and readmit it _(needs W02)_
 - [x] **W04** · P35 · Continue a turn that stops early, a bounded number of times _(needs W02)_
-- [ ] **G11** · P36 · Qualify the Pi Durable runtime upgrade path _(needs G03, F07, K07)_
+- [x] **G11** · P36 · Qualify the Pi Durable runtime upgrade path _(needs G03, F07, K07)_
 - [x] **W05** · P36 · Check work.end done against the task contract before calling it success _(needs W03, W04)_
 - [x] **W06** · P36 · Give every Pi agent a completion-rules section of its system prompt _(needs W04, C06b)_
 - [x] **W07** · P36 · Set a length and reasoning budget per route profile _(needs W04, R01)_
@@ -260,19 +260,19 @@ Pause, suspend, stop, release and checked resume, interrupting a model mid-gener
 </details>
 
 <details>
-<summary><strong>Security: identity, approvals and sandboxing</strong> — ▓▓▓▓▓▓▓▓▓▓░░ 19 of 22</summary>
+<summary><strong>Security: identity, approvals and sandboxing</strong> — ▓▓▓▓▓▓▓▓▓▓▓░ 21 of 22</summary>
 
 Authenticated principals, revisioned grants, the sandbox launchers, the protected filesystem and Git bridge, approval policy and resource limits.
 
 - [x] **A01** · P20 · Implement authenticated principals and capabilities _(needs S01, F02, S09, Y01)_
 - [x] **A02** · P21 · Implement revisioned grants and restrictions _(needs A01)_
 - [x] **A03** · P21 · Implement selected sandbox launcher _(needs A01, F03)_
-- [ ] **A03b** · P22 · Implement the native Windows launcher (AppContainer, Job Object, ACLs) _(needs A03)_
+- [x] **A03b** · P22 · Implement the native Windows launcher (AppContainer, Job Object, ACLs) _(needs A03)_
 - [x] **A04** · P22 · Implement protected filesystem and Git bridge _(needs A03, S05)_
 - [x] **A05** · P22 · Implement exact-operation review admission _(needs A02, S05, F07)_
 - [x] **A06** · P23 · Implement human pre-commit gate and attribution _(needs A04, A05)_
 - [x] **A07** · P23 · Implement action classes, default policy and effective-policy view _(needs A02, A05, F02)_
-- [ ] **G05** · P23 · Prove selected isolation boundary per OS _(needs A03, A04)_
+- [x] **G05** · P23 · Prove selected isolation boundary per OS _(needs A03, A04)_
 - [x] **A07b** · P25 · Implement standing-rule proposals and approval-load measurement _(needs A07, A05, H05)_
 - [x] **A08** · P25 · Implement per-agent environments _(needs A03, T01, H11)_
 - [x] **A10** · P25 · Implement private-record inspection and cross-project information boundaries _(needs C02, A02, H11)_
@@ -391,7 +391,7 @@ Talking to your agents: the chat interpreter, policy editing, status and blocker
 </details>
 
 <details>
-<summary><strong>Workers, dispatch and teams</strong> — ▓▓▓▓▓▓▓▓▓▓▓░ 48 of 52</summary>
+<summary><strong>Workers, dispatch and teams</strong> — ▓▓▓▓▓▓▓▓▓▓▓▓ 52 of 52</summary>
 
 Enrolled hosts, remote workers, priority admission, the local worker runtime and dispatcher, agents, teams and roles, reviews and wait-cycle handling.
 
@@ -422,18 +422,18 @@ Enrolled hosts, remote workers, priority admission, the local worker runtime and
 - [x] **H07** · P30 · Implement idle host polling and capability placement _(needs H02, H03)_
 - [x] **H12a** · P30 · Carry the dispatch contract to remote workers _(needs H12, H02)_
 - [x] **H12d** · P30 · Quiesce attempts before integration, refresh and quarantine _(needs H12, A04, A06, H12l)_
-- [ ] **H12i** · P30 · Give tasks controlled network routes through the worker relay _(needs H12b, A07, T01, T03, A03b)_
+- [x] **H12i** · P30 · Give tasks controlled network routes through the worker relay _(needs H12b, A07, T01, T03, A03b)_
 - [x] **H12j** · P30 · Close the H12b worker-process gaps _(needs H12b)_
 - [x] **H12m** · P30 · Bind the workspace operations to the local host and to remote hosts _(needs H12l, A04, H12b, H02)_
-- [ ] **H12r** · P30 · Run the worker process under Seatbelt and the native Windows launcher _(needs H12b, A03b)_
+- [x] **H12r** · P30 · Run the worker process under Seatbelt and the native Windows launcher _(needs H12b, A03b)_
 - [x] **H02c** · P31 · Prove partition fencing, relocation integrity and the store owner in the composed controller _(needs H02b)_
 - [x] **H02e** · P31 · Stop a poll from deleting a re-placed offer _(needs H02, H07)_
 - [x] **H07b** · P31 · Choose hosts by candidates, fall back on refusal and run the host poller in the worker process _(needs H07, H12a)_
 - [x] **H07d** · P31 · Limit connections per address only before login _(needs H07)_
 - [x] **H12f** · P31 · Wire context enforcement, pause observation and message boundaries into the runtime _(needs H12, C07b, L01, U12)_
 - [x] **H12q** · P31 · Finish the quiesce: the landing path and the production workspace port _(needs H12d)_
-- [ ] **H12v** · P31 · Design and build an agent network route on macOS (optional, after the first release) _(needs H12i, H12r)_
-- [ ] **H12w** · P31 · Give native Windows tasks a network route through a named-pipe relay (optional, after the first release) _(needs H12i, A03b, H12r)_
+- [x] **H12v** · P31 · Design and build an agent network route on macOS (optional, after the first release) _(needs H12i, H12r)_
+- [x] **H12w** · P31 · Give native Windows tasks a network route through a named-pipe relay (optional, after the first release) _(needs H12i, A03b, H12r)_
 - [x] **H02d** · P32 · Finish the composed-controller proofs of remote stop, checkpoint fencing and relocation refusals _(needs H02c)_
 - [x] **H07c** · P32 · Decide local-only placement by profile and let chat override it _(needs H07, C08c)_
 - [x] **H12k** · P32 · Compose the local worker host in the controller _(needs H12b, H12c, H12d, H12f, H12g)_
@@ -549,7 +549,7 @@ The immutable tool and skill catalogue, review and promotion, MCP connections, t
 </details>
 
 <details>
-<summary><strong>Projects, repositories and workspaces</strong> — ▓▓▓▓▓▓▓▓▓░░░ 14 of 18</summary>
+<summary><strong>Projects, repositories and workspaces</strong> — ▓▓▓▓▓▓▓▓▓▓▓▓ 18 of 18</summary>
 
 Repository-independent projects, isolated coding workspaces, non-code and sandbox operations, ongoing responsibilities and external contribution.
 
@@ -565,12 +565,12 @@ Repository-independent projects, isolated coding workspaces, non-code and sandbo
 - [x] **P08c** · P33 · Guide project creation in chat and list integration defaults _(needs P08b)_
 - [x] **P09** · P33 · Gate landing on required checks for the exact integrated tree _(needs P08, Q01b, Q02)_
 - [x] **P06** · P34 · Implement project and agent retirement and archival _(needs P01, H11, L03, K06)_
-- [ ] **P02** · P35 · Implement isolated coding workspaces and integration _(needs P01, A04, L04, Y02, H12, Q01)_
+- [x] **P02** · P35 · Implement isolated coding workspaces and integration _(needs P01, A04, L04, Y02, H12, Q01)_
 - [x] **P10** · P35 · Land submissions with one leased integrator per project _(needs P08, P09, H12o, H12d, Q01b, A07f, Q04)_
-- [ ] **P02b** · P36 · Implement optional work-in-progress branch backup (after the first release) _(needs P02, A06, A07, F09)_
-- [ ] **P05** · P36 · Implement external contribution and pull-request workflow _(needs P02, A06, A07, T03, F09)_
+- [x] **P02b** · P36 · Implement optional work-in-progress branch backup (after the first release) _(needs P02, A06, A07, F09)_
+- [x] **P05** · P36 · Implement external contribution and pull-request workflow _(needs P02, A06, A07, T03, F09)_
 - [x] **P10b** · P36 · Share integrators across projects as a pool _(needs P10, H03, A10b, R05)_
-- [ ] **P10c** · P37 · Promote to main automatically or by a human _(needs P10, A07f, P05)_
+- [x] **P10c** · P37 · Promote to main automatically or by a human _(needs P10, A07f, P05)_
 
 </details>
 
@@ -588,29 +588,29 @@ Deliverable submission and acceptance, independent QA, documentation impact and 
 </details>
 
 <details>
-<summary><strong>Balancing delivery and improvement</strong> — ░░░░░░░░░░░░ 0 of 1</summary>
+<summary><strong>Balancing delivery and improvement</strong> — ▓▓▓▓▓▓▓▓▓▓▓▓ 1 of 1</summary>
 
 How capacity is split between production work and work that improves NimbleNewt.
 
-- [ ] **B01** · P37 · Implement production/improvement budget admission _(needs H03, R02, Q01, Y03, R05)_
+- [x] **B01** · P37 · Implement production/improvement budget admission _(needs H03, R02, Q01, Y03, R05)_
 
 </details>
 
 <details>
-<summary><strong>Learning and improvement</strong> — ░░░░░░░░░░░░ 0 of 5</summary>
+<summary><strong>Learning and improvement</strong> — ▓▓▓▓▓▓▓▓▓▓▓▓ 5 of 5</summary>
 
 Observations, versioned lessons, bounded experiments, scoped adoption and optional agent work on NimbleNewt itself.
 
-- [ ] **B02** · P38 · Implement observations and provenance deduplication _(needs B01, H06, C01)_
-- [ ] **B03** · P39 · Implement versioned lessons and triage _(needs B02, T01)_
-- [ ] **B04** · P40 · Implement bounded baseline experiments _(needs B03, Q02, A08)_
-- [ ] **B05** · P41 · Implement scoped adoption and monitored withdrawal _(needs B04, T02, L04)_
-- [ ] **B06** · P42 · Implement optional agent work on NimbleNewt itself (off by default, asked ahead, owner-approved launch) _(needs B05, A10b, A08, K02, C09, H05)_
+- [x] **B02** · P38 · Implement observations and provenance deduplication _(needs B01, H06, C01)_
+- [x] **B03** · P39 · Implement versioned lessons and triage _(needs B02, T01)_
+- [x] **B04** · P40 · Implement bounded baseline experiments _(needs B03, Q02, A08)_
+- [x] **B05** · P41 · Implement scoped adoption and monitored withdrawal _(needs B04, T02, L04)_
+- [x] **B06** · P42 · Implement optional agent work on NimbleNewt itself (off by default, asked ahead, owner-approved launch) _(needs B05, A10b, A08, K02, C09, H05)_
 
 </details>
 
 <details>
-<summary><strong>Backup, updates and operations</strong> — ▓▓▓▓▓▓▓▓▓▓░░ 15 of 18</summary>
+<summary><strong>Backup, updates and operations</strong> — ▓▓▓▓▓▓▓▓▓▓▓▓ 18 of 18</summary>
 
 Backup and restore, release staging, migration recovery, maintenance windows and update orchestration.
 
@@ -627,30 +627,30 @@ Backup and restore, release staging, migration recovery, maintenance windows and
 - [x] **K01d** · P35 · Implement backup scope tiers (optional, after the first release) _(needs K01c, K06b)_
 - [x] **K01g** · P35 · Finish backup: Pi state, maintenance barrier, in-controller restore _(needs K01f)_
 - [x] **K03** · P35 · Implement migration recovery and rollback limits _(needs K02, G03)_
-- [ ] **K07** · P35 · Implement maintenance windows and update orchestration _(needs K02, K01, L06, U11, G05)_
+- [x] **K07** · P35 · Implement maintenance windows and update orchestration _(needs K02, K01, L06, U11, G05)_
 - [x] **K01h** · P36 · Finish backup: Pi state, maintenance barrier, in-controller restore _(needs K01g)_
 - [x] **K01i** · P37 · Finish backup: PostgreSQL restore, remote Pi state, production wiring _(needs K01h)_
-- [ ] **K04** · P37 · Implement selected standby replication and recovery watermarks _(needs K01, K03, H09, Y03)_
-- [ ] **K05** · P38 · Implement fenced primary promotion and recovery chat _(needs K04, U06)_
+- [x] **K04** · P37 · Implement selected standby replication and recovery watermarks _(needs K01, K03, H09, Y03)_
+- [x] **K05** · P38 · Implement fenced primary promotion and recovery chat _(needs K04, U06)_
 
 </details>
 
 <details>
-<summary><strong>Test campaigns and platforms</strong> — ▓▓▓░░░░░░░░░ 5 of 16</summary>
+<summary><strong>Test campaigns and platforms</strong> — ▓▓▓▓▓▓▓▓░░░░ 11 of 16</summary>
 
 Crash, policy, isolation and partition campaigns, QA checkpoints, Windows and macOS qualification, and the typical and exhaustive test tiers.
 
 - [x] **X11** · P2 · Split the test suite into a typical and an exhaustive tier _(needs G01)_
 - [x] **Y01** · P19 · QA checkpoint 1: durable core _(needs S09, F04h)_
-- [ ] **G06** · P24 · Qualify actual Windows implementation _(needs G02, G03, G05, F03)_
+- [x] **G06** · P24 · Qualify actual Windows implementation _(needs G02, G03, G05, F03)_
 - [x] **X09** · P34 · Implement external release-test job protocol _(needs H07, H09, F03, S06)_
-- [ ] **Y02** · P34 · QA checkpoint 2: isolation, stop and recovery _(needs G05, G06, A06, L04, H09, A03b, A08b, F04i, F04j, H06b)_
+- [x] **Y02** · P34 · QA checkpoint 2: isolation, stop and recovery _(needs G05, G06, A06, L04, H09, A03b, A08b, F04i, F04j, H06b)_
 - [x] **X09b** · P35 · Finish release testing: job delivery to the host, outer supervisor, chat wording _(needs X09)_
 - [x] **X01** · P36 · Run integrated crash and handoff campaign _(needs S09, V02, H02, Q02, K03, G04, H12, T07, K06, L06)_
-- [ ] **Y03** · P36 · QA checkpoint 3: first complete chat-driven workflow _(needs U07, M02, Y02, P02, P03, Q02, K03, A07d)_
-- [ ] **X10** · P40 · Run partition and remote-worker safety campaign _(needs X09, H10, K05, G08)_
-- [ ] **X03** · P42 · Run chat-only complete product workflow _(needs U05, U06, U07, M02, P03, Q03, B05, K03, C06, L05, G09, C07, U09, U09b, U11, U12, U13, M03, M05, M06, R03, R04, P04, P06, P07, Q04, U08, H13, L06)_
-- [ ] **X02** · P43 · Run policy, isolation and adversarial campaign _(needs A06, U04, H12n, H12p, P08, P10, P10b, A07f, T05, Q02, G05, A07, A09, A10, T08, T09, P05, H05b, A10b, M05b, B06, H12i)_
+- [x] **Y03** · P36 · QA checkpoint 3: first complete chat-driven workflow _(needs U07, M02, Y02, P02, P03, Q02, K03, A07d)_
+- [x] **X10** · P40 · Run partition and remote-worker safety campaign _(needs X09, H10, K05, G08)_
+- [x] **X03** · P42 · Run chat-only complete product workflow _(needs U05, U06, U07, M02, P03, Q03, B05, K03, C06, L05, G09, C07, U09, U09b, U11, U12, U13, M03, M05, M06, R03, R04, P04, P06, P07, Q04, U08, H13, L06)_
+- [x] **X02** · P43 · Run policy, isolation and adversarial campaign _(needs A06, U04, H12n, H12p, P08, P10, P10b, A07f, T05, Q02, G05, A07, A09, A10, T08, T09, P05, H05b, A10b, M05b, B06, H12i)_
 - [ ] **X04** · P44 · Qualify fresh macOS release candidate _(needs X01, X02, X03, X09, F03, W09)_
 - [ ] **X05** · P44 · Qualify fresh Linux release candidate _(needs X01, X02, X03, X09, F03, W09)_
 - [ ] **X06** · P44 · Qualify fresh Windows release candidate _(needs X01, X02, X03, X09, F03, W09, G06)_
@@ -660,12 +660,12 @@ Crash, policy, isolation and partition campaigns, QA checkpoints, Windows and ma
 </details>
 
 <details>
-<summary><strong>Release</strong> — ▓▓░░░░░░░░░░ 1 of 6</summary>
+<summary><strong>Release</strong> — ▓▓▓▓░░░░░░░░ 2 of 6</summary>
 
 Installation, documentation, QA on real machines, the release decision and closing the plan.
 
 - [x] **D02** · P36 · Finish developer/API/security and license guidance _(needs T05, K03, F03)_
-- [ ] **D01** · P43 · Finish installation and chat-first user guidance _(needs X03, Q03, U11b)_
+- [x] **D01** · P43 · Finish installation and chat-first user guidance _(needs X03, Q03, U11b)_
 - [ ] **D03** · P47 · Approve release readiness and publication decision _(needs X08, D01, D02, F04h, T06b, U03b, U03e, C07d, L01b, V01b, F04k, T07b, H06c, R05b, R05c, R05d, H12a, H12b, H12c, H12d, H12e, H12f, H12g, H12h, H12i, H12j, H12k, H12l, H12m, X11, U05b, R05e, C08b, P01b, M01b, M01c, C08c, C08d, M01d, H02b, P01c, H02c, R05f, R05g, H02d, V01c, C07e, H07e, T09b, H07, H07b, H02e, T09, A07d, A07e, H07c, H07d, H11b, Q01b, A07f, P08, P08b, H12n, H12p, H12o, P09, P10, P10b, P10c, T09c, T09d)_
 - [ ] **D04** · P48 · Run detailed real-world QA on macOS, Linux and Windows _(needs D03)_
 - [ ] **D04b** · P49 · Measure code-navigation aids on real coding tasks (optional, after the first release) _(needs D04)_

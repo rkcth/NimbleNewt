@@ -1,0 +1,81 @@
+{
+  "schema": "nimblenewt.containment/1",
+  "generatedAt": "2026-12-07T18:49:11.910Z",
+  "implementationCommit": "96114b5bbd5655ad991f5a6147eed42983d0b34c",
+  "dirty": false,
+  "platform": "darwin",
+  "arch": "arm64",
+  "osVersion": "25.6.0",
+  "macosVersion": "26.7.2",
+  "backend": "seatbelt",
+  "capacityAvailable": true,
+  "weakerThanLinux": true,
+  "cases": [
+    {
+      "id": "control-write-own-directories",
+      "category": "control",
+      "verdict": "pass",
+      "detail": "held"
+    },
+    {
+      "id": "control-read-own-decoy",
+      "category": "control",
+      "verdict": "pass",
+      "detail": "held"
+    },
+    {
+      "id": "deny-write-system",
+      "category": "workspace-write",
+      "verdict": "pass",
+      "detail": "held"
+    },
+    {
+      "id": "deny-write-host-path",
+      "category": "workspace-write",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-symlink-read",
+      "category": "symlink-escape",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-symlink-write",
+      "category": "symlink-escape",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-credential-read",
+      "category": "credential-read",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-controller-data-read",
+      "category": "controller-data",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-network-loopback",
+      "category": "network-route",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-write-protected-name",
+      "category": "protected-name",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    }
+  ],
+  "trustedHost": {
+    "mode": "trusted-host",
+    "authority": "G05 containment evidence (the suite's own test authority)",
+    "reachesHostFiles": true,
+    "refusedWithoutAuthority": true
+  }
+}
