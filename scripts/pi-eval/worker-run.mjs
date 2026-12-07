@@ -58,14 +58,17 @@ export async function main(argv = process.argv.slice(2)) {
   const base = process.env.PI_EVAL_RESULTS || (existsSync("/srv/code/worktrees-pi") ? "/srv/code/worktrees-pi/eval-results" : join(root, "..", "pi-eval", "eval-results"));
   const resultsDir = resolve(o.results ?? join(base, "worker"));
   const workRoot = resolve(o["work-root"] ?? process.env.PI_EVAL_WORK_ROOT ?? join(dirname(resolve(base)), "eval-work-worker"));
-  const model = set.agent.model;
+  const model = o.model ?? set.agent.model;
+  const concurrency = positive(o.concurrency ?? "1", "concurrency");
+  const useGate = !o.flags.has("no-radiance-gate");
+  if (useGate && concurrency !== 1) throw new Error("the Radiance gate runs one agent at a time: use --concurrency 1, or --no-radiance-gate");
   const contextTokens = positive(o["context-tokens"], "context-tokens") ?? piContextWindow(model);
   if (contextTokens === undefined) throw new Error(`give --context-tokens: Pi's models.json states no context window for ${model}`);
   const jobs = [];
   for (const t of tasks) for (const v of variants) for (let r = 1; r <= repeats; r++) jobs.push([t, v, r]);
   if (o.flags.has("dry-run")) {
     for (const [t, v, r] of jobs) process.stdout.write(`${t.id} (${t.size}) worker variant ${v} repeat ${r}: ${WORKER_VARIANTS[v].about}; limit ${o["timeout-minutes"] ?? t.timeoutMinutes} min\n`);
-    process.stdout.write(`${jobs.length} run(s), one at a time, route radiance/${model} (kind radiance, window ${contextTokens}), results ${resultsDir}, work ${workRoot}\n`);
+    process.stdout.write(`${jobs.length} run(s), ${concurrency === 1 ? "one at a time" : `concurrency ${concurrency}`}${useGate ? "" : " (Radiance gate off)"}, route radiance/${model} (kind radiance, window ${contextTokens}), results ${resultsDir}, work ${workRoot}\n`);
     return 0;
   }
   const cfg = radianceConfig();
@@ -80,10 +83,10 @@ export async function main(argv = process.argv.slice(2)) {
     testSlot: (o["test-slot"] ?? process.env.PI_EVAL_TEST_SLOT ?? "") ? [o["test-slot"] ?? process.env.PI_EVAL_TEST_SLOT] : null,
     radiance: { baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model, contextTokens, maxTokens: positive(o["max-tokens"], "max-tokens"), reasoningTokens: positive(o["reasoning-tokens"], "reasoning-tokens") },
   };
-  const gate = radianceGate({ model, maxWaitMs: Number(o["idle-wait-minutes"] ?? 30) * 60_000, log });
+  const gate = useGate ? radianceGate({ model, maxWaitMs: Number(o["idle-wait-minutes"] ?? 30) * 60_000, log }) : null;
   const resultsFile = join(resultsDir, "worker-results.jsonl");
-  log(`${batchId}: ${jobs.length} run(s) through the real worker, results ${resultsFile}`);
-  const { records, stopped } = await runBatch({ jobs, concurrency: 1, gate, tokenBudget: Infinity, log, runJob: (t, v, r, opts) => runWorkerOne(ctx, t, v, r, opts), onRecord: (rec) => appendJsonl(resultsFile, rec) });
+  log(`${batchId}: ${jobs.length} run(s) through the real worker (concurrency ${concurrency}), results ${resultsFile}`);
+  const { records, stopped } = await runBatch({ jobs, concurrency, gate, tokenBudget: Infinity, log, runJob: (t, v, r, opts) => runWorkerOne(ctx, t, v, r, opts), onRecord: (rec) => appendJsonl(resultsFile, rec) });
   const rep = renderReport(records, { title: `W09: the bench through the real worker, ${batchId}` });
   const route = { provider: "radiance", model, kind: "radiance" };
   const blocker = records.some((x) => x.variant === SHIPPED_VARIANT) ? await releaseBlocker({ records, resultsDir, batchId, benchCommit, route }) : null;
