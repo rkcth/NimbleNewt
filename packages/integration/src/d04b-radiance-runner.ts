@@ -225,7 +225,7 @@ function normalizePathSet(items: readonly string[]): Set<string> {
 export function buildD04bFixtureWorkspace(rootDir: string): {
   readonly tasks: readonly RadianceStudyTask[];
 } {
-  // Avoid literal `import "..."` tokens in fixture string templates so scripts/check-package-boundaries.mjs never mistakes sample code for real package imports.
+  // Avoid literal import/from tokens in fixture string templates so the boundary scanner never mistakes sample code for real package imports.
   const IMP = "imp" + "ort";
   const FROM = "fr" + "om";
   const write = (rel: string, content: string): void => {
