@@ -22,6 +22,7 @@ export interface RadianceStudyTask extends BenchmarkTask {
 export interface RadianceRunnerOptions {
   readonly endpoint: string;
   readonly model: string;
+  readonly apiKey?: string;
   readonly maxTurns?: number;
   readonly fetch?: typeof globalThis.fetch;
 }
@@ -602,9 +603,13 @@ export function createRadianceD04bRunner(options: RadianceRunnerOptions): Benchm
     let finalAction: FinalAnswerAction | undefined;
 
     for (let turn = 0; turn < maxTurns; turn++) {
+      const headers: Record<string, string> = { "content-type": "application/json" };
+      if (options.apiKey !== undefined && options.apiKey !== "") {
+        headers["authorization"] = `Bearer ${options.apiKey}`;
+      }
       const response = await fetchFn(`${endpoint}/chat/completions`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers,
         body: JSON.stringify({
           model: options.model,
           control_vector: "auto",

@@ -1,0 +1,727 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-07T17:20:21.039Z",
+  "taskIds": [
+    "ts-author-format-callers",
+    "py-author-prorated-credit",
+    "go-author-resolve-route",
+    "frontend-author-price-badge",
+    "ts-reviewer-format-diff",
+    "py-reviewer-webhook-diff-and-elixir"
+  ],
+  "armsRun": [
+    "baseline",
+    "ripgrep-paged",
+    "code-map",
+    "neighbour-files",
+    "changed-export-callers"
+  ],
+  "baseline": {
+    "arm": "baseline",
+    "taskCount": 6,
+    "totalTokensFindingCode": 19725,
+    "avgTokensFindingCode": 3287.5,
+    "totalToolCallsFindingCode": 20,
+    "avgToolCallsFindingCode": 3.3333,
+    "taskSuccessCount": 5,
+    "taskSuccessRate": 0.8333,
+    "totalReviewFindings": 6,
+    "totalElapsedMs": 11159,
+    "avgElapsedMs": 1859.8333,
+    "languagesTried": [
+      "go",
+      "python",
+      "typescript"
+    ],
+    "frameworksTried": [
+      "angular",
+      "react",
+      "vue"
+    ],
+    "unsupportedReported": []
+  },
+  "comparisons": [
+    {
+      "aid": "ripgrep-paged",
+      "baseline": {
+        "arm": "baseline",
+        "taskCount": 6,
+        "totalTokensFindingCode": 19725,
+        "avgTokensFindingCode": 3287.5,
+        "totalToolCallsFindingCode": 20,
+        "avgToolCallsFindingCode": 3.3333,
+        "taskSuccessCount": 5,
+        "taskSuccessRate": 0.8333,
+        "totalReviewFindings": 6,
+        "totalElapsedMs": 11159,
+        "avgElapsedMs": 1859.8333,
+        "languagesTried": [
+          "go",
+          "python",
+          "typescript"
+        ],
+        "frameworksTried": [
+          "angular",
+          "react",
+          "vue"
+        ],
+        "unsupportedReported": []
+      },
+      "candidate": {
+        "arm": "ripgrep-paged",
+        "taskCount": 6,
+        "totalTokensFindingCode": 18818,
+        "avgTokensFindingCode": 3136.3333,
+        "totalToolCallsFindingCode": 14,
+        "avgToolCallsFindingCode": 2.3333,
+        "taskSuccessCount": 6,
+        "taskSuccessRate": 1,
+        "totalReviewFindings": 6,
+        "totalElapsedMs": 13559,
+        "avgElapsedMs": 2259.8333,
+        "languagesTried": [
+          "go",
+          "python",
+          "typescript"
+        ],
+        "frameworksTried": [
+          "angular",
+          "react",
+          "vue"
+        ],
+        "unsupportedReported": []
+      },
+      "deltaTokensFindingCode": -907,
+      "tokenReductionRatio": 0.046,
+      "deltaToolCallsFindingCode": -6,
+      "toolCallReductionRatio": 0.3,
+      "deltaTaskSuccessRate": 0.1667,
+      "deltaReviewFindings": 0,
+      "deltaElapsedMs": 2400,
+      "recommendation": "keep",
+      "rationale": "keep: tokens 4.6% reduction (-907 tokens), tool calls 30.0% reduction (-6 calls), review findings +0, success 6/6 vs 5/6"
+    },
+    {
+      "aid": "code-map",
+      "baseline": {
+        "arm": "baseline",
+        "taskCount": 6,
+        "totalTokensFindingCode": 19725,
+        "avgTokensFindingCode": 3287.5,
+        "totalToolCallsFindingCode": 20,
+        "avgToolCallsFindingCode": 3.3333,
+        "taskSuccessCount": 5,
+        "taskSuccessRate": 0.8333,
+        "totalReviewFindings": 6,
+        "totalElapsedMs": 11159,
+        "avgElapsedMs": 1859.8333,
+        "languagesTried": [
+          "go",
+          "python",
+          "typescript"
+        ],
+        "frameworksTried": [
+          "angular",
+          "react",
+          "vue"
+        ],
+        "unsupportedReported": []
+      },
+      "candidate": {
+        "arm": "code-map",
+        "taskCount": 6,
+        "totalTokensFindingCode": 27168,
+        "avgTokensFindingCode": 4528,
+        "totalToolCallsFindingCode": 22,
+        "avgToolCallsFindingCode": 3.6667,
+        "taskSuccessCount": 5,
+        "taskSuccessRate": 0.8333,
+        "totalReviewFindings": 6,
+        "totalElapsedMs": 11681,
+        "avgElapsedMs": 1946.8333,
+        "languagesTried": [
+          "go",
+          "python",
+          "typescript"
+        ],
+        "frameworksTried": [
+          "angular",
+          "react",
+          "vue"
+        ],
+        "unsupportedReported": []
+      },
+      "deltaTokensFindingCode": 7443,
+      "tokenReductionRatio": -0.3773,
+      "deltaToolCallsFindingCode": 2,
+      "toolCallReductionRatio": -0.1,
+      "deltaTaskSuccessRate": 0,
+      "deltaReviewFindings": 0,
+      "deltaElapsedMs": 522,
+      "recommendation": "drop",
+      "rationale": "drop: no measurable gain meeting thresholds (tokens -37.7%, tool calls -10.0%, review findings +0, elapsed +522ms)"
+    },
+    {
+      "aid": "neighbour-files",
+      "baseline": {
+        "arm": "baseline",
+        "taskCount": 6,
+        "totalTokensFindingCode": 19725,
+        "avgTokensFindingCode": 3287.5,
+        "totalToolCallsFindingCode": 20,
+        "avgToolCallsFindingCode": 3.3333,
+        "taskSuccessCount": 5,
+        "taskSuccessRate": 0.8333,
+        "totalReviewFindings": 6,
+        "totalElapsedMs": 11159,
+        "avgElapsedMs": 1859.8333,
+        "languagesTried": [
+          "go",
+          "python",
+          "typescript"
+        ],
+        "frameworksTried": [
+          "angular",
+          "react",
+          "vue"
+        ],
+        "unsupportedReported": []
+      },
+      "candidate": {
+        "arm": "neighbour-files",
+        "taskCount": 6,
+        "totalTokensFindingCode": 21276,
+        "avgTokensFindingCode": 3546,
+        "totalToolCallsFindingCode": 21,
+        "avgToolCallsFindingCode": 3.5,
+        "taskSuccessCount": 4,
+        "taskSuccessRate": 0.6667,
+        "totalReviewFindings": 4,
+        "totalElapsedMs": 9873,
+        "avgElapsedMs": 1645.5,
+        "languagesTried": [
+          "go",
+          "python",
+          "typescript"
+        ],
+        "frameworksTried": [
+          "angular",
+          "react",
+          "vue"
+        ],
+        "unsupportedReported": []
+      },
+      "deltaTokensFindingCode": 1551,
+      "tokenReductionRatio": -0.0786,
+      "deltaToolCallsFindingCode": 1,
+      "toolCallReductionRatio": -0.05,
+      "deltaTaskSuccessRate": -0.1666,
+      "deltaReviewFindings": -2,
+      "deltaElapsedMs": -1286,
+      "recommendation": "drop",
+      "rationale": "drop: task success rate regressed by 16.7% (4/6 vs baseline 5/6)"
+    },
+    {
+      "aid": "changed-export-callers",
+      "baseline": {
+        "arm": "baseline",
+        "taskCount": 6,
+        "totalTokensFindingCode": 19725,
+        "avgTokensFindingCode": 3287.5,
+        "totalToolCallsFindingCode": 20,
+        "avgToolCallsFindingCode": 3.3333,
+        "taskSuccessCount": 5,
+        "taskSuccessRate": 0.8333,
+        "totalReviewFindings": 6,
+        "totalElapsedMs": 11159,
+        "avgElapsedMs": 1859.8333,
+        "languagesTried": [
+          "go",
+          "python",
+          "typescript"
+        ],
+        "frameworksTried": [
+          "angular",
+          "react",
+          "vue"
+        ],
+        "unsupportedReported": []
+      },
+      "candidate": {
+        "arm": "changed-export-callers",
+        "taskCount": 6,
+        "totalTokensFindingCode": 21750,
+        "avgTokensFindingCode": 3625,
+        "totalToolCallsFindingCode": 19,
+        "avgToolCallsFindingCode": 3.1667,
+        "taskSuccessCount": 6,
+        "taskSuccessRate": 1,
+        "totalReviewFindings": 6,
+        "totalElapsedMs": 12254,
+        "avgElapsedMs": 2042.3333,
+        "languagesTried": [
+          "go",
+          "python",
+          "typescript"
+        ],
+        "frameworksTried": [
+          "angular",
+          "react",
+          "vue"
+        ],
+        "unsupportedReported": []
+      },
+      "deltaTokensFindingCode": 2025,
+      "tokenReductionRatio": -0.1027,
+      "deltaToolCallsFindingCode": -1,
+      "toolCallReductionRatio": 0.05,
+      "deltaTaskSuccessRate": 0.1667,
+      "deltaReviewFindings": 0,
+      "deltaElapsedMs": 1095,
+      "recommendation": "keep",
+      "rationale": "keep: tokens -10.3% reduction (2025 tokens), tool calls 5.0% reduction (-1 calls), review findings +0, success 6/6 vs 5/6"
+    }
+  ],
+  "runs": [
+    {
+      "taskId": "ts-author-format-callers",
+      "arm": "baseline",
+      "tokensSpentFindingCode": 4863,
+      "toolCallsFindingCode": 6,
+      "taskSuccess": false,
+      "reviewFindings": 0,
+      "elapsedMs": 3146,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "py-author-prorated-credit",
+      "arm": "baseline",
+      "tokensSpentFindingCode": 1013,
+      "toolCallsFindingCode": 1,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 1031,
+      "languagesTried": [
+        "python"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "go-author-resolve-route",
+      "arm": "baseline",
+      "tokensSpentFindingCode": 967,
+      "toolCallsFindingCode": 1,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 1027,
+      "languagesTried": [
+        "go"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "frontend-author-price-badge",
+      "arm": "baseline",
+      "tokensSpentFindingCode": 2363,
+      "toolCallsFindingCode": 3,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 1798,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [
+        "react",
+        "vue",
+        "angular"
+      ],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "ts-reviewer-format-diff",
+      "arm": "baseline",
+      "tokensSpentFindingCode": 5811,
+      "toolCallsFindingCode": 5,
+      "taskSuccess": true,
+      "reviewFindings": 4,
+      "elapsedMs": 2786,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "py-reviewer-webhook-diff-and-elixir",
+      "arm": "baseline",
+      "tokensSpentFindingCode": 4708,
+      "toolCallsFindingCode": 4,
+      "taskSuccess": true,
+      "reviewFindings": 2,
+      "elapsedMs": 1371,
+      "languagesTried": [
+        "python"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "ts-author-format-callers",
+      "arm": "ripgrep-paged",
+      "tokensSpentFindingCode": 4907,
+      "toolCallsFindingCode": 3,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 4153,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "py-author-prorated-credit",
+      "arm": "ripgrep-paged",
+      "tokensSpentFindingCode": 1022,
+      "toolCallsFindingCode": 1,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 687,
+      "languagesTried": [
+        "python"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "go-author-resolve-route",
+      "arm": "ripgrep-paged",
+      "tokensSpentFindingCode": 1020,
+      "toolCallsFindingCode": 1,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 841,
+      "languagesTried": [
+        "go"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "frontend-author-price-badge",
+      "arm": "ripgrep-paged",
+      "tokensSpentFindingCode": 2889,
+      "toolCallsFindingCode": 3,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 1821,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [
+        "react",
+        "vue",
+        "angular"
+      ],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "ts-reviewer-format-diff",
+      "arm": "ripgrep-paged",
+      "tokensSpentFindingCode": 5331,
+      "toolCallsFindingCode": 3,
+      "taskSuccess": true,
+      "reviewFindings": 4,
+      "elapsedMs": 4114,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "py-reviewer-webhook-diff-and-elixir",
+      "arm": "ripgrep-paged",
+      "tokensSpentFindingCode": 3649,
+      "toolCallsFindingCode": 3,
+      "taskSuccess": true,
+      "reviewFindings": 2,
+      "elapsedMs": 1943,
+      "languagesTried": [
+        "python"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "ts-author-format-callers",
+      "arm": "code-map",
+      "tokensSpentFindingCode": 4972,
+      "toolCallsFindingCode": 6,
+      "taskSuccess": false,
+      "reviewFindings": 0,
+      "elapsedMs": 2665,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "py-author-prorated-credit",
+      "arm": "code-map",
+      "tokensSpentFindingCode": 1009,
+      "toolCallsFindingCode": 1,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 728,
+      "languagesTried": [
+        "python"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "go-author-resolve-route",
+      "arm": "code-map",
+      "tokensSpentFindingCode": 1994,
+      "toolCallsFindingCode": 2,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 1023,
+      "languagesTried": [
+        "go"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "frontend-author-price-badge",
+      "arm": "code-map",
+      "tokensSpentFindingCode": 2385,
+      "toolCallsFindingCode": 3,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 1354,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [
+        "react",
+        "vue",
+        "angular"
+      ],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "ts-reviewer-format-diff",
+      "arm": "code-map",
+      "tokensSpentFindingCode": 10489,
+      "toolCallsFindingCode": 5,
+      "taskSuccess": true,
+      "reviewFindings": 4,
+      "elapsedMs": 3731,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "py-reviewer-webhook-diff-and-elixir",
+      "arm": "code-map",
+      "tokensSpentFindingCode": 6319,
+      "toolCallsFindingCode": 5,
+      "taskSuccess": true,
+      "reviewFindings": 2,
+      "elapsedMs": 2180,
+      "languagesTried": [
+        "python"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "ts-author-format-callers",
+      "arm": "neighbour-files",
+      "tokensSpentFindingCode": 5346,
+      "toolCallsFindingCode": 6,
+      "taskSuccess": false,
+      "reviewFindings": 0,
+      "elapsedMs": 2127,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "py-author-prorated-credit",
+      "arm": "neighbour-files",
+      "tokensSpentFindingCode": 1015,
+      "toolCallsFindingCode": 1,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 797,
+      "languagesTried": [
+        "python"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "go-author-resolve-route",
+      "arm": "neighbour-files",
+      "tokensSpentFindingCode": 1032,
+      "toolCallsFindingCode": 1,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 1024,
+      "languagesTried": [
+        "go"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "frontend-author-price-badge",
+      "arm": "neighbour-files",
+      "tokensSpentFindingCode": 3080,
+      "toolCallsFindingCode": 3,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 1620,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [
+        "react",
+        "vue",
+        "angular"
+      ],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "ts-reviewer-format-diff",
+      "arm": "neighbour-files",
+      "tokensSpentFindingCode": 4630,
+      "toolCallsFindingCode": 4,
+      "taskSuccess": true,
+      "reviewFindings": 4,
+      "elapsedMs": 2350,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "py-reviewer-webhook-diff-and-elixir",
+      "arm": "neighbour-files",
+      "tokensSpentFindingCode": 6173,
+      "toolCallsFindingCode": 6,
+      "taskSuccess": false,
+      "reviewFindings": 0,
+      "elapsedMs": 1955,
+      "languagesTried": [
+        "python"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "ts-author-format-callers",
+      "arm": "changed-export-callers",
+      "tokensSpentFindingCode": 5496,
+      "toolCallsFindingCode": 5,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 3168,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "py-author-prorated-credit",
+      "arm": "changed-export-callers",
+      "tokensSpentFindingCode": 992,
+      "toolCallsFindingCode": 1,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 708,
+      "languagesTried": [
+        "python"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "go-author-resolve-route",
+      "arm": "changed-export-callers",
+      "tokensSpentFindingCode": 1997,
+      "toolCallsFindingCode": 2,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 1105,
+      "languagesTried": [
+        "go"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "frontend-author-price-badge",
+      "arm": "changed-export-callers",
+      "tokensSpentFindingCode": 3426,
+      "toolCallsFindingCode": 4,
+      "taskSuccess": true,
+      "reviewFindings": 0,
+      "elapsedMs": 2587,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [
+        "react",
+        "vue",
+        "angular"
+      ],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "ts-reviewer-format-diff",
+      "arm": "changed-export-callers",
+      "tokensSpentFindingCode": 4888,
+      "toolCallsFindingCode": 3,
+      "taskSuccess": true,
+      "reviewFindings": 4,
+      "elapsedMs": 2862,
+      "languagesTried": [
+        "typescript"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    },
+    {
+      "taskId": "py-reviewer-webhook-diff-and-elixir",
+      "arm": "changed-export-callers",
+      "tokensSpentFindingCode": 4951,
+      "toolCallsFindingCode": 4,
+      "taskSuccess": true,
+      "reviewFindings": 2,
+      "elapsedMs": 1824,
+      "languagesTried": [
+        "python"
+      ],
+      "frameworksTried": [],
+      "unsupportedReported": []
+    }
+  ]
+}

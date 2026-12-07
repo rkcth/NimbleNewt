@@ -1,5 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   formatD04bMarkdownReport,
@@ -27,6 +27,23 @@ function parseArg(argv: readonly string[], name: string, fallback?: string): str
   return idx >= 0 && argv[idx + 1] !== undefined ? argv[idx + 1] : fallback;
 }
 
+function resolveRadianceApiKey(): string | undefined {
+  if (typeof process.env["RADIANCE_API_KEY"] === "string" && process.env["RADIANCE_API_KEY"].trim() !== "") {
+    return process.env["RADIANCE_API_KEY"].trim();
+  }
+  const modelsPath = join(homedir(), ".pi", "agent", "models.json");
+  if (!existsSync(modelsPath)) return undefined;
+  try {
+    const parsed = JSON.parse(readFileSync(modelsPath, "utf8")) as {
+      providers?: { radiance?: { apiKey?: unknown } };
+    };
+    const key = parsed.providers?.radiance?.apiKey;
+    return typeof key === "string" && key.trim() !== "" ? key.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function main(): Promise<void> {
   const mode = parseArg(process.argv, "mode", "mock");
   const workspaceDir = parseArg(process.argv, "workspace", process.cwd())!;
@@ -37,10 +54,16 @@ async function main(): Promise<void> {
     const endpoint = parseArg(process.argv, "endpoint", "http://127.0.0.1:8002/v1")!;
     const model = parseArg(process.argv, "model", "qwen4-35b-a3b-iq4r-v4")!;
     const maxTurns = Math.max(2, Math.min(12, Number(parseArg(process.argv, "max-turns", "6")) || 6));
+    const apiKey = resolveRadianceApiKey();
     const fixtureRoot = mkdtempSync(join(tmpdir(), "nn-d04b-radiance-"));
     try {
       const { tasks } = buildD04bFixtureWorkspace(fixtureRoot);
-      const runner = createRadianceD04bRunner({ endpoint, model, maxTurns });
+      const runner = createRadianceD04bRunner({
+        endpoint,
+        model,
+        maxTurns,
+        ...(apiKey !== undefined ? { apiKey } : {}),
+      });
       const report = await runD04bBenchmark({ tasks, runner });
       const md = formatD04bMarkdownReport(report);
       if (outJson !== undefined) {

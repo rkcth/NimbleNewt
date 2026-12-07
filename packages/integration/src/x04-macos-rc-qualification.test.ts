@@ -16,7 +16,7 @@
  *  6. Clean uninstall removes data directories with zero stray files left outside chosen folders.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -97,7 +97,7 @@ function makeOfflineFetch(script: Map<string, unknown[]>, state: { failInference
 }
 
 test("X04: fresh macOS RC qualification — dual isolated deployments, Seatbelt containment & OS gate, LaunchAgent service, optional-integration degradation, persistence, and clean uninstall", async () => {
-  const parent = mkdtempSync(join(tmpdir(), "nn-x04-rc-"));
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), "nn-x04-rc-")));
   const alphaDir = join(parent, "deploy-alpha");
   const betaDir = join(parent, "deploy-beta");
   const scriptAlpha = new Map<string, unknown[]>();
