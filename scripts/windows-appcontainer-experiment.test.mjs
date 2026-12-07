@@ -257,7 +257,7 @@ test("the real probe run WITHOUT any confinement reaches every fixture: controls
     const { planted } = createFixtures(plan, {});
     const sysFile = join(dir, "sysarea", "x");
     mkdirSync(join(dir, "sysarea"));
-    const ctx = { systemPaths: [sysFile], planted, loopbackPort: loop.address().port, outbound: { host: "127.0.0.1" }, outboundPort: loop.address().port, ownerProfile: dir, systemFolder: join(dir, "sysarea"), gitExe: "git-not-installed-here", npmCli: undefined, networkTimeoutMs: 2000 };
+    const ctx = { systemPaths: [sysFile], planted, loopbackPort: loop.address().port, outbound: { host: "127.0.0.1" }, outboundPort: loop.address().port, ownerProfile: dir, systemFolder: join(dir, "sysarea"), gitExe: join(dir, "git-not-installed-here"), npmCli: undefined, networkTimeoutMs: 2000 };
     const cfg = buildProbeConfig(plan, ctx);
     const report = await runProbes(cfg);
     const by = Object.fromEntries(report.probes.map((p) => [p.id, p]));

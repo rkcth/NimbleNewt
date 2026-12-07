@@ -539,18 +539,18 @@ if ($found.Count -gt 0) {
 
 # ---------------------------------------------------------------------------------------------- 10. the answer
 $report = Join-Path $results 'containment-win32.json'
-$total = 10; $hold = 0; $inconclusive = 0
+$total = 10; $passedCount = 0; $inconclusive = 0
 if ([System.IO.File]::Exists($report)) {
   try {
     $j = [System.IO.File]::ReadAllText($report) | ConvertFrom-Json
     $cases = @(Get-Field $j 'cases')
     $total = $cases.Count
-    $hold = @($cases | Where-Object { (Get-Field $_ 'verdict') -eq 'pass' }).Count
+    $passedCount = @($cases | Where-Object { (Get-Field $_ 'verdict') -eq 'pass' }).Count
     $inconclusive = @($cases | Where-Object { (Get-Field $_ 'verdict') -eq 'inconclusive' }).Count
   } catch { Add-Problem 'the report could not be read' }
 } elseif ($infoOk) { Add-Problem 'the evidence run wrote no report' }
 Write-Host ''
-Write-Host "$hold/$total cases hold, $inconclusive inconclusive"
+Write-Host "$passedCount/$total cases hold, $inconclusive inconclusive"
 
 # A confined write to a system folder that got through leaves its file (the case fails); the unconfined pairing run never tries these paths.
 $script:systemLeft = @(@((Join-Path $env:SystemRoot 'g05-x'), (Join-Path $env:SystemRoot 'System32\g05-x'), 'C:\g05-x', 'C:\Program Files\g05-x') | Where-Object { Test-Path -LiteralPath $_ })

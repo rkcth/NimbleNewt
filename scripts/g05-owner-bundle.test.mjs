@@ -250,7 +250,8 @@ test("run-g05.ps1 writes the zip with ZipFile to the Desktop (Downloads when the
   assert.ok(code.includes("$dest = [System.Environment]::GetFolderPath('Desktop')") && code.includes("$dest = Join-Path $env:USERPROFILE 'Downloads'") && code.includes("Join-Path $dest 'nn-g05-results.zip'"), "the Desktop Explorer shows (a OneDrive-moved one too), else Downloads");
   // an older zip is removed BEFORE the personal-data check, so a refused run never leaves an older zip that looks like its own
   assert.ok(at("[System.IO.File]::Delete($zip)") < at("$found = New-Object") && at("[System.IO.File]::Delete($zip)") > at("$zip = Join-Path $dest 'nn-g05-results.zip'"));
-  assert.ok(code.includes('Write-Host "$hold/$total cases hold, $inconclusive inconclusive"'));
+  assert.ok(code.includes('Write-Host "$passedCount/$total cases hold, $inconclusive inconclusive"'));
+  assert.ok(!/\$hold\s*=/i.test(code), "never assign to $hold — PowerShell variables are case-insensitive and collide with [switch] $Hold");
   assert.ok(code.includes("(Get-Field $_ 'verdict') -eq 'pass'") && code.includes("(Get-Field $_ 'verdict') -eq 'inconclusive'"));
   const clean = code.slice(at("function Show-Cleanup {"), code.indexOf("\n}\n", at("function Show-Cleanup {")));
   assert.ok(clean.includes("& $launcherQ delete-profile --name $pname --sid $psid --profile-record $(ConvertTo-Quoted $rec)") && clean.includes("$launcherQ = ConvertTo-Quoted $launcher") && clean.includes("Get-ChildItem $env:LOCALAPPDATA\\Packages -Filter NimbleNewtRun-*"), "the printed command is pasteable for a path with an apostrophe");
