@@ -1,0 +1,162 @@
+{
+  "schema": "nimblenewt.y02-scenarios/1",
+  "platform": "win32",
+  "osType": "Windows_NT",
+  "arch": "x64",
+  "node": "v22.20.0",
+  "commit": "af8879f2957d61eba0efb0cbbd13365e361c933a",
+  "dirty": false,
+  "generatedAt": "2026-12-07T17:46:05.713Z",
+  "requireSandbox": true,
+  "mapDigest": "8decf82a77e50f20cb9342c2c2a8f6af93e1f78ae08d3ef7d33fa7315f8d6019",
+  "scenarios": [
+    {
+      "id": "sandbox-escape-refused",
+      "files": [
+        "worker/sandbox/containment",
+        "worker/sandbox/quarantine",
+        "worker/sandbox/launcher",
+        "worker/sandbox/recipe",
+        "worker/sandbox/windows-native",
+        "worker/sandbox/windows-native-contract",
+        "worker/sandbox/windows-native-channel",
+        "worker/sandbox/windows-paths",
+        "worker/sandbox/containment-windows-cases",
+        "worker/sandbox/containment-native-gate"
+      ],
+      "status": "pass",
+      "attempts": 1,
+      "tests": 304,
+      "pass": 257,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 47,
+      "notApplicable": 47,
+      "skippedSuites": 0,
+      "todo": 0
+    },
+    {
+      "id": "sandbox-resource-limits",
+      "files": [
+        "worker/sandbox/limits",
+        "worker/sandbox/resource-watch"
+      ],
+      "status": "pass",
+      "attempts": 1,
+      "tests": 46,
+      "pass": 28,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 18,
+      "notApplicable": 18,
+      "skippedSuites": 0,
+      "todo": 0
+    },
+    {
+      "id": "startup-prerequisites",
+      "files": [
+        "controller/environment/filesystem",
+        "controller/environment/prerequisites"
+      ],
+      "status": "pass",
+      "attempts": 1,
+      "tests": 30,
+      "pass": 30,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "notApplicable": 0,
+      "skippedSuites": 0,
+      "todo": 0
+    },
+    {
+      "id": "human-precommit-gate",
+      "files": [
+        "controller/gate/gate",
+        "controller/gate/commit-once"
+      ],
+      "status": "pass",
+      "attempts": 1,
+      "tests": 72,
+      "pass": 72,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "notApplicable": 0,
+      "skippedSuites": 0,
+      "todo": 0
+    },
+    {
+      "id": "pause-and-stop-settle",
+      "files": [
+        "controller/lifecycle/pause",
+        "controller/lifecycle/stop",
+        "controller/lifecycle/stop.worker",
+        "controller/lifecycle/stop-sequences"
+      ],
+      "status": "pass",
+      "attempts": 1,
+      "tests": 319,
+      "pass": 319,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "notApplicable": 0,
+      "skippedSuites": 0,
+      "todo": 0
+    },
+    {
+      "id": "checked-resume",
+      "files": [
+        "controller/continuation/resume",
+        "controller/continuation/resume-recorded-once",
+        "controller/dispatch/resume-commit"
+      ],
+      "status": "pass",
+      "attempts": 1,
+      "tests": 61,
+      "pass": 61,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "notApplicable": 0,
+      "skippedSuites": 0,
+      "todo": 0
+    },
+    {
+      "id": "remote-reconnect-epochs",
+      "files": [
+        "controller/remote/new-primary",
+        "controller/remote/reconcile",
+        "controller/remote/effects",
+        "controller/remote/relocation"
+      ],
+      "status": "pass",
+      "attempts": 1,
+      "tests": 141,
+      "pass": 141,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "notApplicable": 0,
+      "skippedSuites": 0,
+      "todo": 0
+    },
+    {
+      "id": "idle-subscription-expiry",
+      "files": [
+        "controller/events/events"
+      ],
+      "status": "pass",
+      "attempts": 1,
+      "tests": 72,
+      "pass": 72,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "notApplicable": 0,
+      "skippedSuites": 0,
+      "todo": 0
+    }
+  ]
+}

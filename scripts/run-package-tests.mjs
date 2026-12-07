@@ -37,4 +37,26 @@ if (fast && notSlow !== all.length) console.log(`FAST TIER: ${all.length - notSl
 if (all.length === 0 || (files.length === 0 && shardFlag === undefined)) { console.error("no compiled test files found in dist/; did the build run?"); process.exit(1); }
 if (files.length === 0) { console.log("this shard has no test files in this package"); process.exit(0); }
 const guard = pathToFileURL(fileURLToPath(new URL("./offline-guard.mjs", import.meta.url))).href;
-process.exit(spawnSync(process.execPath, ["--import", guard, "--test", `--test-timeout=${timeoutMs}`, ...files], { stdio: "inherit" }).status ?? 1);
+// Keep each `node --test` argv well under Windows's 32,767-char CreateProcessW command-line limit
+// (unsharded packages/controller exceeds 32 KB once >920 test files exist).
+const MAX_ARG_CHARS = 24_000;
+const batches = [];
+let current = [];
+let currentLen = 0;
+for (const file of files) {
+  const add = file.length + 3;
+  if (current.length > 0 && currentLen + add > MAX_ARG_CHARS) {
+    batches.push(current);
+    current = [];
+    currentLen = 0;
+  }
+  current.push(file);
+  currentLen += add;
+}
+if (current.length > 0) batches.push(current);
+for (const batch of batches) {
+  const res = spawnSync(process.execPath, ["--import", guard, "--test", `--test-timeout=${timeoutMs}`, ...batch], { stdio: "inherit" });
+  if (res.error) console.error(`run-package-tests: failed to spawn node: ${res.error.message}`);
+  if (res.status !== 0) process.exit(res.status ?? 1);
+}
+process.exit(0);

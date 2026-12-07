@@ -128,6 +128,7 @@ export function removeChannelFolderWith(dir: string, files: readonly string[], o
 /** The real host: node's own file calls, the launcher and PowerShell (for the volume's file system and the process list). Meaningful on Windows; the file calls work anywhere. */
 export function nativeRealHost(): NativeHost {
   const env = (n: string): string | undefined => process.env[n];
+  const driveFormats = new Map<string, string>();
   return {
     platform: process.platform,
     pid: process.pid,
@@ -157,17 +158,23 @@ export function nativeRealHost(): NativeHost {
     listDir: (p) => { try { return readdirSync(p); } catch { return []; } },
     remove: (p) => { rmSync(p, { recursive: true, force: true }); },
     fileSystemOf: async (p) => {
-      const drive = /^([A-Za-z]):\\/.exec(p)?.[1];
+      const drive = /^([A-Za-z]):\\/.exec(p)?.[1]?.toUpperCase();
       if (drive === undefined || process.platform !== "win32") return undefined;
-      const r = await runProgram(POWERSHELL(env), ["-NoProfile", "-NonInteractive", "-Command", `[System.IO.DriveInfo]::new('${drive}').DriveFormat`], { timeoutMs: 20_000 });
+      const cached = driveFormats.get(drive);
+      if (cached !== undefined) return cached;
+      const r = await runProgram(POWERSHELL(env), ["-NoProfile", "-NonInteractive", "-Command", `[System.IO.DriveInfo]::new('${drive}').DriveFormat`], { timeoutMs: 60_000 });
       const name = r.stdout.trim();
-      return r.code === 0 && /^[A-Za-z0-9]+$/.test(name) ? name : undefined;
+      if (r.code === 0 && /^[A-Za-z0-9]+$/.test(name)) {
+        driveFormats.set(drive, name);
+        return name;
+      }
+      return undefined;
     },
     run: runProgram,
     channelFs: nodeChannelFs,
     processes: async () => {
       if (process.platform !== "win32") return undefined;
-      const r = await runProgram(POWERSHELL(env), ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToString('o') }"], { timeoutMs: 20_000 });
+      const r = await runProgram(POWERSHELL(env), ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToString('o') }"], { timeoutMs: 60_000 });
       return r.code === 0 ? parseProcessLines(r.stdout) : undefined;
     },
   };

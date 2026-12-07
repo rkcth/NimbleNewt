@@ -1,10 +1,10 @@
 {
     "schema":  "nimblenewt.g06-host/1",
-    "commit":  "7b8f12e807f6d641a6aace9dbbd996bcbf4bb0fb",
+    "commit":  "af8879f2957d61eba0efb0cbbd13365e361c933a",
     "os":  {
                "caption":  "Microsoft Windows 11 Pro",
-               "version":  "10.0.26200",
-               "build":  "26200",
+               "version":  "10.0.26300",
+               "build":  "26300",
                "architecture":  "64-bit"
            },
     "node":  "v22.20.0",
