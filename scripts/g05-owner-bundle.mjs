@@ -15,9 +15,19 @@ import { createHash } from "node:crypto";
 import { copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packageController } from "./package-controller.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const BUNDLE_SCRIPTS = ["containment-evidence.mjs", "offline-guard.mjs", "redact-log.mjs"];
+export const BUNDLE_SCRIPTS = [
+  "containment-evidence.mjs",
+  "g05-workdir-check.mjs",
+  "local-host.mjs",
+  "nimblenewt-launcher.mjs",
+  "nimblenewt.mjs",
+  "offline-guard.mjs",
+  "redact-log.mjs",
+  "safe-error.mjs",
+];
 export const SAFE_NAME = /^[A-Za-z0-9._@/-]+$/;
 /** Compiled files that are not needed to run: the tests and the incremental build state. */
 const skipped = (name) => /\.test\.(js|d\.ts)(\.map)?$/.test(name) || name.endsWith(".tsbuildinfo");
@@ -74,6 +84,7 @@ export function makeBundle({ out, launcher, record, node, nodeSha256, commit, sc
     copyFile(join(repo, "packages", "contracts", "package.json"), join(out, "node_modules", "@nimblenewt", "contracts", "package.json"));
     copyTree(join(repo, "packages", "contracts", "dist"), join(out, "node_modules", "@nimblenewt", "contracts", "dist"));
     for (const s of BUNDLE_SCRIPTS) copyFile(join(repo, "scripts", s), join(out, "scripts", s));
+    packageController({ out: join(out, "controller-release"), commit, repo });
     copyFile(script, join(out, "run-g05.ps1"));
     writeFileSync(join(out, "COMMIT"), commit);
     const files = listFiles(out);

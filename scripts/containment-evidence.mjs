@@ -7,6 +7,7 @@
 //        NimbleNewtRun-* profiles left under %LOCALAPPDATA%\Packages, and the two facts run-g05.ps1 measured (packages/worker/src/sandbox/containment-windows-native-evidence.ts). What is missing
 //        is recorded as not measured, which the gate refuses. Without --native-info a native Windows report has no block (the gate blocks on it).
 //        --after-sign-out FILE (with --native-info): the sign-out / restart check `after-sign-in` wrote; it becomes nativeWindows.afterSignOut, judged by the gate. Unreadable or malformed: no block.
+//        --controller-workdir FILE (with --native-info): the packaged controller working-directory check `g05-workdir-check.mjs --release-dir ...` wrote; it becomes nativeWindows.packagedControllerWorkingDirectory. Unreadable or malformed: no block.
 //        --redact [--local DIR]: the written report has account, machine and home names, SIDs and addresses replaced (windows-redact.ts), for a public artifact; with --local the
 //        unredacted report is also written to DIR (keep that folder on the machine). A redacted report that no longer reads as a report is not written.
 //   node scripts/containment-evidence.mjs gate --dir DIR --commit SHA   read every containment-*.json in DIR and list what blocks a release
@@ -51,8 +52,8 @@ const flag = (name) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? re
 
 if (command === "run") {
   const out = flag("out");
-  const usage = "usage: run --out DIR [--prebuilt] [--allow-unavailable] [--native-info FILE [--account-kind standard|administrator-filtered] [--symlink-right yes|no] [--after-sign-out FILE]] [--redact [--local DIR]]";
-  const valued = ["--out", "--local", "--native-info", "--account-kind", "--symlink-right", "--after-sign-out"];
+  const usage = "usage: run --out DIR [--prebuilt] [--allow-unavailable] [--native-info FILE [--account-kind standard|administrator-filtered] [--symlink-right yes|no] [--after-sign-out FILE] [--controller-workdir FILE]] [--redact [--local DIR]]";
+  const valued = ["--out", "--local", "--native-info", "--account-kind", "--symlink-right", "--after-sign-out", "--controller-workdir"];
   for (let i = 0; i < rest.length; i++) {
     if (valued.includes(rest[i]) && rest[i + 1] !== undefined && !rest[i + 1].startsWith("--")) { i++; continue; }
     if (rest[i] === "--allow-unavailable" || rest[i] === "--redact" || rest[i] === "--prebuilt") continue;
@@ -60,9 +61,10 @@ if (command === "run") {
   }
   const accountKind = flag("account-kind");
   const symlinkRight = flag("symlink-right");
+  const controllerWorkdir = flag("controller-workdir");
   if (out === undefined || (flag("local") !== undefined && !rest.includes("--redact"))
     || (accountKind !== undefined && accountKind !== "standard" && accountKind !== "administrator-filtered") || (symlinkRight !== undefined && symlinkRight !== "yes" && symlinkRight !== "no")
-    || ((accountKind !== undefined || symlinkRight !== undefined || flag("after-sign-out") !== undefined) && flag("native-info") === undefined)) { console.error(usage); process.exit(2); }
+    || ((accountKind !== undefined || symlinkRight !== undefined || flag("after-sign-out") !== undefined || controllerWorkdir !== undefined) && flag("native-info") === undefined)) { console.error(usage); process.exit(2); }
   // Windows: the account signed in at the console, only so redaction can hide its name too (card A03b: the native launcher runs as this signed-in account; nothing here is Windows Sandbox).
   const consoleUser = await worker.windowsConsoleUser();
   const since = new Date();
@@ -74,10 +76,20 @@ if (command === "run") {
     if (report.platform !== "win32" || report.backend !== "windows-native") console.log(`  --native-info is for a Windows report from the native launcher; this one is ${report.platform} (${report.backend}): no nativeWindows block`);
     else if (!env["NIMBLENEWT_WIN_LAUNCHER"] || !env["NIMBLENEWT_WIN_CONTROL_DIR"] || !env["LOCALAPPDATA"]) console.log("  NIMBLENEWT_WIN_LAUNCHER, NIMBLENEWT_WIN_CONTROL_DIR and LOCALAPPDATA must be set: no nativeWindows block (the gate blocks on it)");
     else {
+      let workdirRaw;
+      if (controllerWorkdir !== undefined) {
+        try {
+          const buf = readFileSync(resolve(controllerWorkdir));
+          workdirRaw = buf.length > worker.MAX_WORKDIR_CHECK_BYTES ? "" : buf.toString("utf8");
+        } catch {
+          workdirRaw = "";
+        }
+      }
       const input = worker.collectNativeEvidence({
         infoFile: resolve(nativeInfo), launcher: env["NIMBLENEWT_WIN_LAUNCHER"], controlDir: env["NIMBLENEWT_WIN_CONTROL_DIR"], packagesDir: join(env["LOCALAPPDATA"], "Packages"), since,
         ...(accountKind === undefined ? {} : { accountKind }), ...(symlinkRight === undefined ? {} : { symlinkRight: symlinkRight === "yes" }),
         ...(flag("after-sign-out") === undefined ? {} : { afterSignOutFile: resolve(flag("after-sign-out")) }),
+        ...(workdirRaw === undefined ? {} : { workdirRaw }),
       });
       const made = "error" in input ? input : worker.attachNativeWindowsEvidence(report, input);
       if ("error" in made) console.log(`  no nativeWindows block: ${made.error} (the gate blocks on it)`);

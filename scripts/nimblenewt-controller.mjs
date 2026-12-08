@@ -200,6 +200,7 @@ export async function main(argv, io = { stderr: process.stderr, env: process.env
       ...(settings.serve ? { serve: {} } : {}),
     });
     err(`started (secrets are kept in: ${reason})`);
+    err(`working directory (pid ${process.pid}): ${process.cwd()}`);
     for (const n of launched.notes) err(n);
     if (settings.release?.runningRelease !== undefined) {
       // startController confirms the start itself; this reads the launcher's own record so the log says whether it happened.

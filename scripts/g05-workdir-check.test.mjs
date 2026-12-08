@@ -1,7 +1,11 @@
-// Card G05: the controller working-directory check (scripts/g05-workdir-check.mjs). Pure rules, then the real check on this host (the real launcher from the real unit's directory).
+// Card G05: the controller working-directory check (scripts/g05-workdir-check.mjs). Pure rules, then the real check on this host (stand-in and real packaged controller).
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { WORKDIR_SCHEMA, insidePath, judgeWorkdir, runCheck, samePath, unitWorkingDirectory } from "./g05-workdir-check.mjs";
+import { packageController } from "./package-controller.mjs";
 
 test("the working directory is read from each platform's real unit text", () => {
   assert.equal(unitWorkingDirectory("win32", "<Exec>\n      <WorkingDirectory>C:\\NN &amp; Co\\root</WorkingDirectory>\n"), "C:\\NN & Co\\root");
@@ -43,4 +47,16 @@ test("the verdict: each wrong working directory is named; the right one passes",
 test("the real check on this host: the unit's directory, the real launcher, an installed release; the controller runs in its release folder; packaged is false", async () => {
   const r = await runCheck({ timeoutMs: 60_000 });
   assert.deepEqual(r, { schema: WORKDIR_SCHEMA, platform: process.platform, packaged: false, standInEntry: true, passed: true, problems: [] });
+});
+
+test("the real check on this host with a real packaged controller release: boots the real controller in its release folder; packaged is true", async () => {
+  const work = mkdtempSync(join(tmpdir(), "nn-g05-pkg-"));
+  try {
+    const releaseDir = join(work, "release");
+    await packageController({ out: releaseDir, commit: "b".repeat(40) });
+    const r = await runCheck({ timeoutMs: 120_000, releaseDir });
+    assert.deepEqual(r, { schema: WORKDIR_SCHEMA, platform: process.platform, packaged: true, standInEntry: false, passed: true, problems: [] });
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });

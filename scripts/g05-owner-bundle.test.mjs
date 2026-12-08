@@ -31,9 +31,9 @@ after(() => rmSync(work, { recursive: true, force: true }));
 test("the bundle holds exactly the documented layout, with no test files, no build info, a real contracts copy and no link", () => {
   const files = listFiles(bundle);
   for (const f of ["bin/nn-launcher.exe", "bin/nn-launcher.record.json", "node/node.exe", "packages/worker/package.json", "packages/worker/dist/index.js", "packages/contracts/package.json", "packages/contracts/dist/index.js",
-    "node_modules/@nimblenewt/contracts/package.json", "node_modules/@nimblenewt/contracts/dist/index.js", "scripts/containment-evidence.mjs", "scripts/offline-guard.mjs", "scripts/redact-log.mjs", "COMMIT", "run-g05.ps1", "SHA256SUMS"]) assert.ok(files.includes(f), f);
+    "node_modules/@nimblenewt/contracts/package.json", "node_modules/@nimblenewt/contracts/dist/index.js", "controller-release/MANIFEST.json", "controller-release/controller.js", "scripts/containment-evidence.mjs", "scripts/g05-workdir-check.mjs", "scripts/offline-guard.mjs", "scripts/redact-log.mjs", "COMMIT", "run-g05.ps1", "SHA256SUMS"]) assert.ok(files.includes(f), f);
   const top = new Set(files.map((f) => f.split("/")[0]));
-  assert.deepEqual([...top].sort(), ["COMMIT", "SHA256SUMS", "bin", "node", "node_modules", "packages", "run-g05.ps1", "scripts"]);
+  assert.deepEqual([...top].sort(), ["COMMIT", "SHA256SUMS", "bin", "controller-release", "node", "node_modules", "packages", "run-g05.ps1", "scripts"]);
   assert.deepEqual(readdirSync(join(bundle, "scripts")).sort(), [...BUNDLE_SCRIPTS].sort());
   assert.ok(!files.some((f) => /\.test\.|tsbuildinfo/.test(f)), "no test file or build info");
   assert.ok(!lstatSync(join(bundle, "node_modules", "@nimblenewt", "contracts")).isSymbolicLink(), "a real copy, not a link");
@@ -66,8 +66,9 @@ test("make refuses a wrong or missing node hash, a malformed commit, an existing
   assert.deepEqual(readdirSync(out), ["keep"], "an existing folder is not touched");
   // a fake repository whose worker dist holds a link
   const repo = join(work, "repo");
-  for (const p of ["worker", "contracts"]) { mkdirSync(join(repo, "packages", p, "dist"), { recursive: true }); writeFileSync(join(repo, "packages", p, "package.json"), "{}"); writeFileSync(join(repo, "packages", p, "dist", "index.js"), ""); }
-  mkdirSync(join(repo, "scripts")); for (const s of BUNDLE_SCRIPTS) writeFileSync(join(repo, "scripts", s), "");
+  for (const p of ["controller", "config", "contracts", "registry", "worker"]) { mkdirSync(join(repo, "packages", p, "dist"), { recursive: true }); writeFileSync(join(repo, "packages", p, "package.json"), "{}"); writeFileSync(join(repo, "packages", p, "dist", "index.js"), ""); }
+  mkdirSync(join(repo, "node_modules", "pg"), { recursive: true }); writeFileSync(join(repo, "node_modules", "pg", "package.json"), JSON.stringify({ name: "pg", version: "0.0.0", dependencies: {} }));
+  mkdirSync(join(repo, "scripts")); for (const s of [...new Set([...BUNDLE_SCRIPTS, "nimblenewt-controller.mjs"])]) writeFileSync(join(repo, "scripts", s), "");
   symlinkSync(join(inputs, "nn-launcher.exe"), join(repo, "packages", "worker", "dist", "linked.js"));
   const out2 = join(work, "refused-link");
   assert.throws(() => makeBundle({ ...args(out2), repo, script: ps1Path }), /a link/);
@@ -115,7 +116,7 @@ test("--prebuilt: a missing or malformed COMMIT exits 2 before anything runs; wi
     assert.equal(r.status, 2); assert.match(r.stderr, /^usage: run --out DIR \[--prebuilt\]/m, "past the COMMIT check: the missing --out is what stops it");
   }
   // Card A03b: the native-evidence flags are checked before anything runs (a bad value, a fact without --native-info, the removed Windows Sandbox flags --windows-summary and --workdir-check, a flag without its value)
-  for (const extra of [["--native-info", "f", "--account-kind", "admin"], ["--native-info", "f", "--symlink-right", "maybe"], ["--account-kind", "standard"], ["--symlink-right", "no"], ["--native-info", "f", "--windows-summary", "s"], ["--windows-summary", "s"], ["--workdir-check", "w"], ["--native-info"], ["--after-sign-out", "a"], ["--native-info", "f", "--after-sign-out"]]) {
+  for (const extra of [["--native-info", "f", "--account-kind", "admin"], ["--native-info", "f", "--symlink-right", "maybe"], ["--account-kind", "standard"], ["--symlink-right", "no"], ["--native-info", "f", "--windows-summary", "s"], ["--windows-summary", "s"], ["--workdir-check", "w"], ["--native-info"], ["--after-sign-out", "a"], ["--native-info", "f", "--after-sign-out"], ["--controller-workdir", "w"], ["--native-info", "f", "--controller-workdir"]]) {
     const r = evidence(b, "run", "--prebuilt", "--out", join(b, "results"), ...extra);
     assert.equal(r.status, 2, `${extra.join(" ")}: ${r.stdout}${r.stderr}`);
     assert.match(r.stderr, /^usage: run --out DIR .*--native-info FILE \[--account-kind standard\|administrator-filtered\] \[--symlink-right yes\|no\]/m);
@@ -394,7 +395,7 @@ test("second review: one run at a time (a named mutex taken before anything is w
   const inv = code.slice(at("function Invoke-Captured"), at("function Get-Field"));
   assert.ok(inv.includes("[int] $minutes)") && inv.includes("if (-not $p.WaitForExit($minutes * 60000)) {") && inv.includes("$p.Kill()") && /throw "it was still running after \$minutes minutes/.test(inv));
   const calls = [...code.matchAll(/^.*Invoke-Captured \$(launcher|node) .*$/gm)].map((m) => m[0]);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   for (const c of calls) assert.match(c, / \$(null|src) (\d+)\)?( \}| *)$/, `a time limit: ${c}`);
 });
 
@@ -467,7 +468,8 @@ test("sign-out check, -AfterSignIn: refused without a hold; the logon compared b
   assert.ok(a.includes("Write-Host '  To try again: run -Hold, sign out and back in within 30 minutes, then run -AfterSignIn.'") && a.includes("[DateTime]::UtcNow -gt $untilAt"), "a check that does not hold says how to try again");
   assert.ok(a.includes("-match '^nn-g05hold-[A-Za-z0-9]+$' -and (Get-EntryKind $root) -eq 'dir'") && a.includes("[System.IO.Directory]::Delete($root, $true)"));
   assert.ok(code.includes("if ($afterSignOutArgs.Count -gt 0) { $evidenceArgs += $afterSignOutArgs }"));
-  assert.ok(code.includes("foreach ($name in @('info.stdout.txt', 'info.stderr.txt', 'evidence.stdout.txt', 'evidence.stderr.txt', 'hold.log.txt', 'after-sign-in.stdout.txt', 'after-sign-in.stderr.txt')) {"), "every new output is redacted into results and checked before the zip");
+  assert.ok(code.includes("if ($workdirArgs.Count -gt 0) { $evidenceArgs += $workdirArgs }"));
+  assert.ok(code.includes("foreach ($name in @('info.stdout.txt', 'info.stderr.txt', 'workdir.stdout.txt', 'workdir.stderr.txt', 'evidence.stdout.txt', 'evidence.stderr.txt', 'hold.log.txt', 'after-sign-in.stdout.txt', 'after-sign-in.stderr.txt')) {"), "every new output is redacted into results and checked before the zip");
   // The fields the script prints are exactly the gate's.
   const ts = readFileSync(join(root, "packages", "worker", "src", "sandbox", "containment.ts"), "utf8");
   const keys = /const AFTER_SIGNOUT_KEYS = \[([^\]]+)\] as const;/.exec(ts);

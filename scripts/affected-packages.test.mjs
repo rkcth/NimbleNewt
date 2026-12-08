@@ -59,7 +59,8 @@ test("the root-only list is honest: no package source and no other script runs, 
   // must be checked by hand and listed here with what it reads; none may reach a file on ROOT_ONLY.
   const CHECKED = new Map([
     ["packages/integration/src/fixed-part-budget.test.ts", "join(repository, \"scripts\", file) over the literal list local-host.mjs and remote-host.mjs"],
-    ["scripts/g05-owner-bundle.mjs", "join(repo, \"scripts\", s) over BUNDLE_SCRIPTS, the literal list containment-evidence.mjs, offline-guard.mjs and redact-log.mjs (none on ROOT_ONLY)"],
+    ["scripts/g05-owner-bundle.mjs", "join(repo, \"scripts\", s) over BUNDLE_SCRIPTS, the literal list of G05 bundle scripts (none on ROOT_ONLY)"],
+    ["scripts/package-controller.mjs", "join(repo, \"scripts\", s) over RELEASE_SCRIPTS, the literal list nimblenewt-controller.mjs, local-host.mjs and safe-error.mjs (none on ROOT_ONLY)"],
   ]);
   const dynamic = [
     /\b(?:readdir|opendir|glob)(?:Sync)?\s*\([^\n]*(?:["'`/]scripts\b|\.github|workflows)/,

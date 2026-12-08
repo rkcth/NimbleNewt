@@ -449,6 +449,23 @@ try {
   else { Add-Problem 'the launcher info did not succeed (see results\info.stdout.txt in the zip); the ten cases are not run' }
 } catch { Add-Problem "the launcher info could not be run: $($_.Exception.Message)" }
 
+# ---------------------------------------------------------------------------------------------- 5b. packaged controller working-directory check (card G05)
+$workdirFile = Join-Path $raw 'workdir.json'
+$workdirArgs = @()
+if ($infoOk) {
+  try {
+    Write-Host 'packaged controller working-directory check: starting the packaged controller through the release launcher ...'
+    $workdirCode = Invoke-Captured $node @('--import', './scripts/offline-guard.mjs', 'scripts\g05-workdir-check.mjs', '--release-dir', (Join-Path $b 'controller-release'), '--out', $workdirFile) (Join-Path $raw 'workdir.stdout.txt') (Join-Path $raw 'workdir.stderr.txt') $null 10
+    $wdJson = Read-JsonFile $workdirFile
+    $wdFacts = @('packaged', 'passed') | ForEach-Object { "$_=$(Get-Field $wdJson $_)" }
+    Write-Host "  working-directory check (exit $workdirCode): $($wdFacts -join ', ')"
+    if ([System.IO.File]::Exists($workdirFile)) { $workdirArgs = @('--controller-workdir', $workdirFile) }
+    if ($workdirCode -ne 0 -or (Get-Field $wdJson 'packaged') -ne $true -or (Get-Field $wdJson 'passed') -ne $true) {
+      Add-Problem "the packaged controller working-directory check did not pass (exit $workdirCode; see results\workdir.stdout.txt in the zip)"
+    }
+  } catch { Add-Problem "the packaged controller working-directory check could not be run: $($_.Exception.Message)" }
+}
+
 # ---------------------------------------------------------------------------------------------- 6. the ten cases
 $evidenceCode = $null
 if ($infoOk) {
@@ -460,6 +477,7 @@ if ($infoOk) {
     if ($null -ne $linkRight) { $evidenceArgs += @('--symlink-right', $linkRight) }
     # -AfterSignIn: the sign-out check goes into the report (nativeWindows.afterSignOut), where the release gate judges it.
     if ($afterSignOutArgs.Count -gt 0) { $evidenceArgs += $afterSignOutArgs }
+    if ($workdirArgs.Count -gt 0) { $evidenceArgs += $workdirArgs }
     $evidenceCode = Invoke-Captured $node $evidenceArgs (Join-Path $raw 'evidence.stdout.txt') (Join-Path $raw 'evidence.stderr.txt') $null 25
     Write-Host "  the evidence run ended with exit $evidenceCode (0: every case held; 1: a case did not hold or there was no capacity; anything else: it failed)"
     if ($evidenceCode -ne 0 -and $evidenceCode -ne 1) { Add-Problem "the evidence run failed (exit $evidenceCode)" }
@@ -467,7 +485,7 @@ if ($infoOk) {
 }
 
 # ---------------------------------------------------------------------------------------------- 7. redacted copies of the raw output
-foreach ($name in @('info.stdout.txt', 'info.stderr.txt', 'evidence.stdout.txt', 'evidence.stderr.txt', 'hold.log.txt', 'after-sign-in.stdout.txt', 'after-sign-in.stderr.txt')) {
+foreach ($name in @('info.stdout.txt', 'info.stderr.txt', 'workdir.stdout.txt', 'workdir.stderr.txt', 'evidence.stdout.txt', 'evidence.stderr.txt', 'hold.log.txt', 'after-sign-in.stdout.txt', 'after-sign-in.stderr.txt')) {
   $src = Join-Path $raw $name
   if (-not [System.IO.File]::Exists($src)) { continue }
   try { [void](Invoke-Captured $node @('scripts\redact-log.mjs') (Join-Path $results $name) (Join-Path $raw "redact-$name") $src 5) }

@@ -11,13 +11,18 @@
 // this release root. A service manager should not restart the launcher on 0, 2, 3 or 4 (nothing changes until the owner acts; a crash loop was already slowed down and the owner told) and may restart it on 1
 // and 5 after its own delay (the service units of release/service-units.ts follow this; launchd and Task Scheduler cannot tell codes apart and retry any failure within their bounds).
 // The controller's side: exit 0 = stop on purpose (only after its start was confirmed; before, it is a failed start), exit 75 = restart me, anything else = a crash.
+import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "./nimblenewt.mjs";
 import { safeMessage } from "./safe-error.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const lib = async (file) => import(pathToFileURL(join(repo, "packages", "controller", "dist", file)).href);
+const lib = async (file) => {
+  const direct = join(repo, "packages", "controller", "dist", file);
+  const target = existsSync(direct) ? direct : join(repo, "controller-release", "packages", "controller", "dist", file);
+  return import(pathToFileURL(target).href);
+};
 
 const HELP = `NimbleNewt release launcher
 

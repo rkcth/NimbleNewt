@@ -21,7 +21,8 @@
     "licenses:check": "node scripts/license-inventory.mjs --check",
     "roadmap:write": "node scripts/roadmap.mjs --write",
     "roadmap:check": "node scripts/roadmap.mjs --check",
-    "api:docs:write": "node scripts/api-docs.mjs --write"
+    "api:docs:write": "node scripts/api-docs.mjs --write",
+    "package:controller": "node scripts/package-controller.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.5",
