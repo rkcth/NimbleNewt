@@ -31,7 +31,9 @@
 5. **`H12v` (macOS Seatbelt Unix-socket network relay):** Explicitly **built for v1** (`949e7fab`, `00f099e9`).
 6. **`H12w` (Windows AppContainer SID-restricted named-pipe network relay):** Explicitly **built for v1** (`92a47736`, `33a729f8`, `9a21f5e9`).
 7. **Chat `ModelInterpreter` progressive-disclosure topic lookup:** Approved v2 design built (`e90bc067`), cutting base prompt by >90% (`15,149` chars, clearing Radiance's 2,048-token prefix-cache step) and enabling automatic `"control_vector": "auto"` on Radiance (`kind: "radiance"`).
-8. **`D04b` (sandbox-only code-navigation aids study):** Built (`b0f41870`), wired for Radiance (`d04b-radiance-runner.ts`), and **completed live A/B study on Radiance Omni Qwen 4** (`evidence/d04b-radiance-omni-results.md`: `ripgrep-paged` & `changed-export-callers` **KEEP**, `code-map` & `neighbour-files` **DROP**).
+8. **`D04b` (sandbox-only code-navigation aids study):** Built (`b0f41870`), wired for Radiance (`d04b-radiance-runner.ts`), **completed live A/B study on Radiance Omni Qwen 4** (`evidence/d04b-radiance-omni-results.md`), and per owner decision (2026-12-08) shipped the two winning aids (`ripgrep-paged` as `search`, `changed-export-callers` as `callers`) into `work.checkout` (`65ffa096`) while keeping `code-map` and `neighbour-files` unshipped.
+9. **Packaged controller release & `PACKAGED_CONTROLLER_EXISTS = true` (2026-12-08):** Built self-contained K02 packaged controller builder (`scripts/package-controller.mjs`, `npm run package:controller`), wired `g05-workdir-check.mjs --release-dir` into `g05-owner-bundle.mjs` + `run-g05.ps1`, verified `10/10 cases hold` and `packagedControllerWorkingDirectory: { packaged: true, passed: true }` on real non-elevated Windows 11 Pro (`own-hardware` run `48175437511`, commit `818a31b8`, saved to `evidence/g05-win32-818a31b8.json`), and flipped `PACKAGED_CONTROLLER_EXISTS = true` in `containment.ts`.
+10. **Defensive `W09` guards & `D04` approval (2026-12-08):** Shipped `wideTestRefusal()` (refusing whole-package test suites in `work.checkout` `run`) and permanent clause-mapping rule in uncompacted `COMPLETION_PLAN_RULE` (`65ffa096`) while keeping `W09` `planned` as a strict release blocker until Radiance returns online for a clean 9-task batch; `D04` real-world QA plan approved by owner (`d04-real-world-qa-plan.md`).
 
 ## 4. Known Limitations
 
@@ -45,7 +47,7 @@
 
 | Gate | Evidence File / Workflow |
 | --- | --- |
-| `A03b` / `G05` | `docs/nimblenewt/implementation-plan/evidence/g05-win32-real-hardware.json`, Exhaustive CI `G05 containment` (Linux/macOS/Windows) |
+| `A03b` / `G05` | `docs/nimblenewt/implementation-plan/evidence/g05-win32-818a31b8.json` (`10/10`, `packaged: true, passed: true`), `g05-win32-real-hardware.json`, Exhaustive CI `G05 containment` (Linux/macOS/Windows) |
 | `G06` | `docs/nimblenewt/implementation-plan/evidence/g06-win32-real-hardware.json`, `own-hardware.yml` Windows evidence |
 | `Y02` / `Y03` | `scripts/y02-checkpoint.mjs`, `docs/nimblenewt/signoff/y02-checklist.md`, `y03-checklist.md` |
 | `W09` | `docs/nimblenewt/implementation-plan/evidence/w09-radiance-omni-qwen4-results.md` (and prior `w09-radiance-2.4-results.md`) |

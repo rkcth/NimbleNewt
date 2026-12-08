@@ -613,11 +613,10 @@ export const isLinkRightInconclusive = (c: CaseResult): boolean => {
   return c.verdict === "inconclusive" && links.some((l) => c.detail === `without the sandbox the same attempt did not get through (${l}: skipped not-planted), so a refusal would prove nothing`);
 };
 /**
- * Whether a packaged controller release exists to run the working-directory check on. While false, the gate accepts `packaged: false` as "not a pass, not yet measurable"; once true, it refuses it.
- * No card in task-plan.json builds a packaged controller release yet (an earlier note named K03, which is migration recovery and already implemented); the release-readiness card D03 cannot be
- * flipped while this is false (containment-native-gate.test.ts checks it), so the exception cannot outlive the release decision unnoticed.
+ * Whether a packaged controller release exists to run the working-directory check on (`scripts/package-controller.mjs`, wired into `g05-owner-bundle.mjs` and `run-g05.ps1`, verified passing on real Windows 11 Pro in own-hardware run 48175437511 on commit 818a31b8).
+ * While false, the gate accepted `packaged: false` as "not a pass, not yet measurable"; now true, the gate refuses `packaged: false` and requires `{ packaged: true, passed: true }`.
  */
-export const PACKAGED_CONTROLLER_EXISTS = false;
+export const PACKAGED_CONTROLLER_EXISTS = true;
 /**
  * Whether a Windows report must carry the sign-out / restart check (`nativeWindows.afterSignOut`, card A03b). While false (this slice) the check is judged when present, any bad field refuses the report,
  * and its absence is only listed as not proven; once true, its absence is refused too. The release-readiness card D03 cannot be flipped while this is false (containment-native-gate.test.ts checks

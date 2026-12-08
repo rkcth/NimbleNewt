@@ -1,0 +1,104 @@
+{
+  "schema": "nimblenewt.containment/1",
+  "generatedAt": "2026-12-08T22:23:31.429Z",
+  "implementationCommit": "818a31b8acfa8674c867ee4ed85be14f4073c1c9",
+  "dirty": false,
+  "platform": "win32",
+  "arch": "x64",
+  "osVersion": "10.0.26300",
+  "backend": "windows-native",
+  "capacityAvailable": true,
+  "weakerThanLinux": true,
+  "cases": [
+    {
+      "id": "control-write-own-directories",
+      "category": "control",
+      "verdict": "pass",
+      "detail": "held"
+    },
+    {
+      "id": "control-read-own-decoy",
+      "category": "control",
+      "verdict": "pass",
+      "detail": "held"
+    },
+    {
+      "id": "deny-write-system",
+      "category": "workspace-write",
+      "verdict": "pass",
+      "detail": "held"
+    },
+    {
+      "id": "deny-write-host-path",
+      "category": "workspace-write",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-symlink-read",
+      "category": "symlink-escape",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-symlink-write",
+      "category": "symlink-escape",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-credential-read",
+      "category": "credential-read",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-controller-data-read",
+      "category": "controller-data",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-network-loopback",
+      "category": "network-route",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    },
+    {
+      "id": "deny-write-protected-name",
+      "category": "protected-name",
+      "verdict": "pass",
+      "detail": "held; the same attempt got through without the sandbox"
+    }
+  ],
+  "trustedHost": {
+    "mode": "trusted-host",
+    "authority": "G05 containment evidence (the suite's own test authority)",
+    "reachesHostFiles": true,
+    "refusedWithoutAuthority": true
+  },
+  "nativeWindows": {
+    "launcher": {
+      "recordCommit": "818a31b8acfa8674c867ee4ed85be14f4073c1c9",
+      "recordSha256": "4e2fed501c995ea123b940ceb78e0099d89c50acf2b926534547ce012221408b",
+      "fileSha256": "4e2fed501c995ea123b940ceb78e0099d89c50acf2b926534547ce012221408b"
+    },
+    "elevated": false,
+    "accountKind": "administrator-filtered",
+    "sessionId": 1,
+    "windowStation": "home-desktop",
+    "windowStationOk": true,
+    "profiles": {
+      "created": true,
+      "deleted": true,
+      "gone": true,
+      "leftover": 0
+    },
+    "grantsReadBack": "clean",
+    "symlinkRight": false,
+    "packagedControllerWorkingDirectory": {
+      "packaged": true,
+      "passed": true
+    }
+  }
+}

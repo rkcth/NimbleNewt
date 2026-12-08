@@ -42,17 +42,15 @@ const ROB_LAUNCHER_SHA = "4e2fed501c995ea123b940ceb78e0099d89c50acf2b926534547ce
 const cleanRun = (n: number): string => JSON.stringify({ runId: `r${n}`, mode: "native", container: "appcontainer", startedAt: "2026-11-26T19:10:50.000Z", childStarted: true, exitCode: 0, timedOut: false, grants: [], softRefused: [], entriesLeft: [], readBack: "clean", profile: { name: `NimbleNewtRun-${String(n).padStart(16, "0")}`, deleted: true, gone: true }, windowStation: "home-desktop" });
 
 const robReport = (): ContainmentReport => { const p = parseReport(ROB_REPORT_TEXT); assert.ok("report" in p, JSON.stringify(p)); return p.report; };
+const PACKAGED_OK = JSON.stringify({ schema: "nimblenewt.g05-workdir/1", packaged: true, passed: true });
 /**
- * What the new scripts hand the assembler for a run like the owner's (run-g05.ps1 -> containment-evidence.mjs run --native-info ... --account-kind ... --symlink-right no; the collector reads the
- * launcher, its record, this run's records and the leftover profiles): the real info line, record and launcher hash, plus the facts that run did NOT record as data then (account kind, run records,
- * leftover count as a number, the link right). The account kind is not known for the owner's PC: "administrator-filtered" stands in (either kind passes). No working-directory check is run (no
- * packaged controller exists, card K03), so the block says packaged:false and the gate accepts it as "not yet measurable".
+ * What the new scripts hand the assembler for a run like the owner's (run-g05.ps1 -> g05-workdir-check.mjs --release-dir controller-release -> containment-evidence.mjs run --native-info ... --account-kind ... --symlink-right no --controller-workdir ...):
+ * the real info line, record and launcher hash, plus the facts measured in the owner bundle run, including the packaged controller working-directory check (`PACKAGED_CONTROLLER_EXISTS = true`).
  */
 const fullInput = (over: Partial<NativeEvidenceInput> = {}): NativeEvidenceInput => ({
   infoRaw: ROB_INFO, recordRaw: ROB_RECORD, launcherSha256: ROB_LAUNCHER_SHA,
-  runRecordsRaw: [cleanRun(1), cleanRun(2)], leftoverProfiles: 0, accountKind: "administrator-filtered", symlinkRight: false, ...over,
+  runRecordsRaw: [cleanRun(1), cleanRun(2)], leftoverProfiles: 0, accountKind: "administrator-filtered", symlinkRight: false, workdirRaw: PACKAGED_OK, ...over,
 });
-const PACKAGED_OK = JSON.stringify({ schema: "nimblenewt.g05-workdir/1", packaged: true, passed: true });
 function withEvidence(report: ContainmentReport, input: NativeEvidenceInput = fullInput()): ContainmentReport {
   const made = attachNativeWindowsEvidence(report, input);
   assert.ok("report" in made, JSON.stringify(made));
@@ -78,7 +76,7 @@ const afterRaw = (over: Partial<Record<keyof AfterSignOutEvidence, unknown>> = {
 const hosted = (): ContainmentReport => withEvidence({ ...robReport(), cases: robReport().cases.map((c) => ({ ...c, verdict: "pass", detail: "held; the same attempt got through without the sandbox" })) }, fullInput({ symlinkRight: true }));
 
 describe("A03b Windows release gate: what passes", () => {
-  test("the owner's real report (8 pass, the 2 file-link cases inconclusive for want of the link right) as the new scripts produce it passes, with three items accepted, not passed", () => {
+  test("the owner's real report (8 pass, the 2 file-link cases inconclusive for want of the link right) as the new scripts produce it passes, with only the two link items accepted", () => {
     const g = gate(withEvidence(robReport()));
     assert.deepEqual(g.blockers, []);
     assert.equal(g.ok, true);
@@ -86,7 +84,6 @@ describe("A03b Windows release gate: what passes", () => {
     assert.deepEqual(g.accepted, [
       "win32: case deny-symlink-read inconclusive, accepted: the account lacks SeCreateSymbolicLinkPrivilege, so its file link was not planted and that attempt was not judged (the case's junction attempts were refused)",
       "win32: case deny-symlink-write inconclusive, accepted: the account lacks SeCreateSymbolicLinkPrivilege, so its file link was not planted and that attempt was not judged (the case's junction attempts were refused)",
-      "win32: the packaged controller working-directory check: not a pass: not yet measurable (no packaged controller release exists yet)",
     ]);
     // run-g05.ps1 always runs with --redact: the redacted report written to results\ reads back and passes the same way.
     const redacted = parseReport(JSON.stringify(redactReport(withEvidence(robReport()), { users: ["robert"] })));
@@ -95,25 +92,29 @@ describe("A03b Windows release gate: what passes", () => {
     // A standard account passes the same way.
     assert.equal(gate(withEvidence(robReport(), fullInput({ accountKind: "standard" }))).ok, true);
   });
-  test("the hosted de-elevated rehearsal shape (10/10) passes with only the working-directory item accepted; with a passing packaged check nothing is accepted", () => {
+  test("the hosted de-elevated rehearsal shape (10/10) with a passing packaged check passes with nothing accepted (not a pass)", () => {
     const g = gate(hosted());
     assert.deepEqual(g.blockers, []);
-    assert.deepEqual(g.accepted, ["win32: the packaged controller working-directory check: not a pass: not yet measurable (no packaged controller release exists yet)"]);
+    assert.deepEqual(g.accepted, []);
     const full = gate(withEvidence(hosted(), fullInput({ symlinkRight: true, workdirRaw: PACKAGED_OK })));
     assert.deepEqual([full.ok, full.accepted], [true, []]);
   });
-  test("the working-directory check: packaged:false (no packaged controller) is accepted whatever passed says; packaged and failed is refused; not recorded is refused", () => {
-    assert.equal(PACKAGED_CONTROLLER_EXISTS, false, "no packaged controller release is built yet; when one is, this flips and packaged:false is refused");
-    for (const passed of [true, false]) assert.equal(gate(withEvidence(robReport(), fullInput({ workdirRaw: JSON.stringify({ schema: "nimblenewt.g05-workdir/1", packaged: false, passed }) }))).ok, true);
+  test("the working-directory check: PACKAGED_CONTROLLER_EXISTS is true, so packaged:false, missing, and packaged+failed are all refused; packaged:true+passed:true passes", () => {
+    assert.equal(PACKAGED_CONTROLLER_EXISTS, true, "a packaged controller release is built and verified (scripts/package-controller.mjs)");
+    for (const passed of [true, false]) {
+      refused(withEvidence(robReport(), fullInput({ workdirRaw: JSON.stringify({ schema: "nimblenewt.g05-workdir/1", packaged: false, passed }) })), /was not run on the packaged controller/);
+    }
     refused(withEvidence(robReport(), fullInput({ workdirRaw: JSON.stringify({ schema: "nimblenewt.g05-workdir/1", packaged: true, passed: false }) })), /packaged controller working-directory check failed/);
-    // Once a packaged controller exists, no check output means no measurement: refused.
-    refused(withEvidence(robReport(), fullInput({ packagedControllerExists: true })), /working-directory check is not recorded/);
-    assert.equal(gate(withEvidence(robReport(), fullInput({ packagedControllerExists: true, workdirRaw: PACKAGED_OK }))).ok, true);
-    // And the gate itself: once a packaged controller exists, a report that says packaged:false (made by an older bundle, or written by hand) is refused, not accepted.
-    const unpackaged = withEvidence(robReport());
-    const g = assessRelease([unpackaged], { commit: ROB_COMMIT, now: NOW, platforms: ["win32"], packagedControllerExists: true });
-    assert.equal(g.ok, false);
-    assert.ok(g.blockers.some((b) => /was not run on the packaged controller/.test(b)), g.blockers.join(" | "));
+    // Missing workdir output means no measurement: refused.
+    const noWorkdir = fullInput();
+    delete (noWorkdir as { workdirRaw?: string }).workdirRaw;
+    refused(withEvidence(robReport(), noWorkdir), /working-directory check is not recorded/);
+    assert.equal(gate(withEvidence(robReport(), fullInput({ workdirRaw: PACKAGED_OK }))).ok, true);
+    // Legacy test seam: when packagedControllerExists is explicitly false, packaged:false is accepted as not yet measurable.
+    const unpackaged = withEvidence(robReport(), { ...noWorkdir, packagedControllerExists: false });
+    const g = assessRelease([unpackaged], { commit: ROB_COMMIT, now: NOW, platforms: ["win32"], packagedControllerExists: false });
+    assert.equal(g.ok, true);
+    assert.ok(g.accepted.some((a) => /not yet measurable/.test(a)), g.accepted.join(" | "));
   });
   test("the packaged-controller exception cannot outlive the release decision: card D03 (release readiness) is not flipped while PACKAGED_CONTROLLER_EXISTS is false", () => {
     const plan = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../docs/nimblenewt/implementation-plan/task-plan.json", import.meta.url)), "utf8")) as { tasks: { id: string; status: string }[] };
@@ -129,8 +130,8 @@ describe("A03b Windows release gate: what passes", () => {
     assert.deepEqual([e.elevated, e.sessionId, e.windowStation, e.windowStationOk], [false, 1, "home-desktop", true]);
     assert.deepEqual(e.profiles, { created: true, deleted: true, gone: true, leftover: 0 });
     assert.equal(e.grantsReadBack, "clean");
-    assert.equal(e.packagedControllerWorkingDirectory?.packaged, false);
-    assert.deepEqual(made.notProven, ["the working-directory check on a packaged controller (none exists yet)", "a run attempted after the owner signs out is refused cleanly and leaves nothing (the hold / sign-out step; not required by the gate in this slice)"]);
+    assert.deepEqual(e.packagedControllerWorkingDirectory, { packaged: true, passed: true });
+    assert.deepEqual(made.notProven, ["a run attempted after the owner signs out is refused cleanly and leaves nothing (the hold / sign-out step; not required by the gate in this slice)"]);
   });
 });
 
@@ -147,7 +148,7 @@ describe("A03b Windows release gate: the owner's real run as it is", () => {
     assert.ok("report" in made);
     const b = gate(made.report).blockers.map((x) => x.replace(/^win32: /, ""));
     const want = [/^case deny-symlink-read: inconclusive .*recorded that the account lacks/, /^case deny-symlink-write: inconclusive .*recorded that the account lacks/, /kind of account .* is not recorded/,
-      /NimbleNewtRun-\* container profiles left after the run were not counted/, /read-back after each run is not recorded/];
+      /NimbleNewtRun-\* container profiles left after the run were not counted/, /read-back after each run is not recorded/, /controller working-directory check is not recorded/];
     assert.equal(b.length, want.length, b.join("\n"));
     for (const w of want) assert.ok(b.some((x) => w.test(x)), `${w}: ${b.join(" | ")}`);
     assert.equal(made.notProven.length, 6, made.notProven.join(" | "));
@@ -320,10 +321,10 @@ describe("A03b native Windows evidence: what the evidence run collects from disk
     writeFileSync(join(l.control, "records", "old.json"), cleanRun(9).replace("2026-11-26T19:10:50.000Z", "2026-11-25T10:00:00.000Z").replace('"readBack":"clean"', '"readBack":"left"'));
     writeFileSync(join(l.control, "records", "r1.json"), cleanRun(1));
     writeFileSync(join(l.packages, "microsoft.windows.photos_8wekyb3d8bbwe"), "");
-    const input = collectNativeEvidence({ ...l.src, accountKind: "standard", symlinkRight: false }, join);
+    const input = collectNativeEvidence({ ...l.src, accountKind: "standard", symlinkRight: false, workdirRaw: PACKAGED_OK }, join);
     assert.ok(!("error" in input), JSON.stringify(input));
     assert.equal(input.launcherSha256, createHash("sha256").update("launcher bytes").digest("hex"));
-    assert.deepEqual([input.runRecordsRaw?.length, input.leftoverProfiles, input.accountKind, input.symlinkRight], [1, 0, "standard", false], "the older run's record (left) is not this run's");
+    assert.deepEqual([input.runRecordsRaw?.length, input.leftoverProfiles, input.accountKind, input.symlinkRight, input.workdirRaw], [1, 0, "standard", false, PACKAGED_OK], "the older run's record (left) is not this run's");
     // The bytes on disk are not the released launcher: the gate refuses the hash.
     refused(withEvidence(robReport(), input), /does not match its release record/);
     // With the released launcher's hash the same collection passes.
@@ -436,17 +437,16 @@ describe("A03b Windows release gate: every single-field change of the owner's re
     if (/^cases\.\d+\.detail$/.test(key)) return getAt(base(), [...p.slice(0, -1), "verdict"]) === "pass";
     if (key === "nativeWindows.sessionId") return typeof after === "number" && after !== 0;
     if (key === "nativeWindows.accountKind") return after === "standard" || after === "administrator-filtered";
-    if (key === "nativeWindows.packagedControllerWorkingDirectory.passed") return typeof after === "boolean";
     // The sign-out check: optional while AFTER_SIGNOUT_REQUIRED is false (removing it whole is today's report), and whether the held profile was still there before the sweep is not judged.
     if (key === "nativeWindows.afterSignOut") return after === undefined && !AFTER_SIGNOUT_REQUIRED;
     if (key === "nativeWindows.afterSignOut.profileLeftBeforeSweep") return typeof after === "boolean";
     return false;
   };
-  test("the unchanged report passes (two link cases and the working-directory check accepted)", () => {
+  test("the unchanged report passes (two link cases accepted; packaged working-directory check passed)", () => {
     const p = parseReport(JSON.stringify(base()));
     assert.ok("report" in p);
     const g = gate(p.report);
-    assert.deepEqual([g.ok, g.accepted.length], [true, 3]);
+    assert.deepEqual([g.ok, g.accepted.length], [true, 2]);
   });
   const fuzz = (): { tried: number; refusedCount: number; slipped: string[] } => {
     let tried = 0, refusedCount = 0;
@@ -493,9 +493,9 @@ describe("A03b Windows release gate: every single-field change of the owner's re
 
 describe("A03b sign-out / restart check in the Windows release gate (optional in this slice, judged when present)", () => {
   const withAfter = (over: Partial<Record<keyof AfterSignOutEvidence, unknown>> = {}): ContainmentReport => withEvidence(robReport(), fullInput({ afterSignOutRaw: afterRaw(over) }));
-  test("the owner's report with a check that holds passes with the same three items accepted; without the check it still passes and the check is listed as not proven", () => {
+  test("the owner's report with a check that holds passes with the two link items accepted; without the check it still passes and the check is listed as not proven", () => {
     const g = gate(withAfter());
-    assert.deepEqual([g.ok, g.blockers, g.accepted.length], [true, [], 3]);
+    assert.deepEqual([g.ok, g.blockers, g.accepted.length], [true, [], 2]);
     assert.deepEqual(withAfter().nativeWindows?.afterSignOut, GOOD_AFTER);
     const made = nativeWindowsEvidence(fullInput({ afterSignOutRaw: afterRaw() }));
     assert.ok("evidence" in made && !made.notProven.some((n) => /signs out/.test(n)), "a check that is there is not 'not proven'");
