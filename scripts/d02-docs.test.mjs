@@ -24,7 +24,7 @@ export const GUIDES = [
 
 function walk(dir, keep, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git") continue;
+    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git" || entry.name === ".claude") continue;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) walk(full, keep, out);
     else if (keep(entry.name)) out.push(full);

@@ -98,14 +98,16 @@ test("card A03b: what the G05 gate accepted without a pass is carried into the v
   const w = JSON.parse(raws[evidenceNames("win32").containment]);
   const c = w.cases.find((x) => x.id === "deny-symlink-write");
   c.verdict = "inconclusive"; c.detail = "without the sandbox the same attempt did not get through (link-write: skipped not-planted), so a refusal would prove nothing";
-  w.nativeWindows.packagedControllerWorkingDirectory = { packaged: false, passed: false };
   raws[evidenceNames("win32").containment] = JSON.stringify(w);
   const v = judge(withSignoff(raws));
   assert.deepEqual(v.blockers, []);
   assert.equal(v.platforms.win32.containment, "ok");
-  assert.equal(v.accepted.length, 2, v.accepted.join(" | "));
+  assert.equal(v.accepted.length, 1, v.accepted.join(" | "));
   assert.match(v.accepted[0], /^containment win32: case deny-symlink-write inconclusive, accepted: the account lacks SeCreateSymbolicLinkPrivilege/);
-  assert.match(v.accepted[1], /^containment win32: the packaged controller working-directory check: not a pass: not yet measurable/);
+  // With PACKAGED_CONTROLLER_EXISTS = true, packaged:false is refused (not accepted).
+  const unpackaged = JSON.parse(raws[evidenceNames("win32").containment]);
+  unpackaged.nativeWindows.packagedControllerWorkingDirectory = { packaged: false, passed: false };
+  blocked(judge(withSignoff({ ...raws, [evidenceNames("win32").containment]: JSON.stringify(unpackaged) })), /was not run on the packaged controller/);
   // and the command line prints them
   const d = dir();
   for (const [n, raw] of Object.entries(raws)) writeFileSync(join(d, n), raw);
@@ -113,7 +115,7 @@ test("card A03b: what the G05 gate accepted without a pass is carried into the v
   writeFileSync(join(d, "y02-signoff.json"), JSON.stringify({ schema: SIGNOFF_SCHEMA, commit: COMMIT, entries: PLATFORMS.map((p) => ({ platform: p, kind: "signed", by: "owner", at: T, hardware: `test machine for ${p}`, evidenceDigest: evidenceDigest(read.files, p) })) }));
   const lines = [];
   assert.equal(await main(["gate", "--dir", d, "--commit", COMMIT, "--now", NOW.toISOString()], { out: (s) => lines.push(s), err: (s) => lines.push(s) }), 0, lines.join("\n"));
-  assert.equal(lines.filter((l) => l.startsWith("accepted (not a pass): containment win32: ")).length, 2, lines.join("\n"));
+  assert.equal(lines.filter((l) => l.startsWith("accepted (not a pass): containment win32: ")).length, 1, lines.join("\n"));
   rmSync(d, { recursive: true, force: true });
   // a blocker outside containment (no sign-off; a missing QA record): the gate still accepts, yet the verdict lists nothing as accepted
   const noSignoff = judge(Object.fromEntries(Object.entries(raws).map(([k, v]) => [k, { raw: v }])));
