@@ -1,6 +1,7 @@
 # D04: Real-World QA Execution Plan (macOS, Linux, Windows)
 
-> Prerequisite: Owner approval of `D03` (release readiness) and completion of `W09` on Radiance Omni (`qwen4-35b-a3b-iq4r-v4`).
+> **Status:** Plan **owner-approved (2026-12-08)**. Automated offline portions (`qa.mjs --runs=5` on Linux, `own-hardware.yml` on `nimblenewt-mac` & `nimblenewt-windows`, clean packaged-controller install verification) execute now; live-model trial (`W09` clean 9-task batch + `D04` multi-step trial) waits for Radiance Omni to return online.
+> Prerequisite for final sign-off: Owner approval of `D03` (release readiness) and completion of `W09` on Radiance Omni (`qwen4-35b-a3b-iq4r-v4`).
 
 ## 1. Target Hardware & OS Floors
 

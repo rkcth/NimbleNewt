@@ -28,6 +28,7 @@ describe("scripts/package-controller.mjs", () => {
       assert.ok(files.includes(f), `missing ${f}`);
     }
     assert.ok(!files.some((f) => /\.test\.|tsbuildinfo|\.d\.ts$|\.map$/.test(f)), "no tests, maps or d.ts");
+    assert.ok(!files.some((f) => /(^|\/)\./.test(f)), "no hidden dotfiles (upload-artifact excludes them)");
     assert.ok(files.every((f) => SAFE_NAME.test(f)), "every name matches SAFE_NAME");
     assert.equal(lstatSync(join(out, "node_modules", "@nimblenewt", "registry")).isSymbolicLink(), false);
     assert.equal(lstatSync(join(out, "node_modules", "@nimblenewt", "contracts")).isSymbolicLink(), false);

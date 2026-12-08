@@ -137,7 +137,7 @@ export function packageController({ out, commit, repo = defaultRepo, runtimeDeps
     for (const dep of deps) {
       const from = join(repo, "node_modules", ...dep.split("/"));
       const to = join(out, "node_modules", ...dep.split("/"));
-      copyDistTree(from, to, repo, (name) => skippedDistFile(name) || /\.test\.ts$/.test(name) || name === ".bin");
+      copyDistTree(from, to, repo, (name) => name.startsWith(".") || skippedDistFile(name) || /\.test\.ts$/.test(name));
     }
 
     for (const s of RELEASE_SCRIPTS) {
