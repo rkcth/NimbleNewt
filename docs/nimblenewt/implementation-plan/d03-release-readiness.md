@@ -1,6 +1,6 @@
 # D03: Release Readiness Manifest & Publication Decision
 
-> Status: **Ready for final owner sign-off** once real-hardware runs (`nimblenewt-windows` non-elevated + `nimblenewt-mac`), `W09` on Radiance Omni (`qwen4-35b-a3b-iq4r-v4`), and 23/23 GREEN Exhaustive CI complete.
+> Status: **356 / 367 cards implemented (`6d10f742` Wave 1, Exhaustive CI `47888430087` 23/23 GREEN, real Windows 11 Pro `47888425551`/`47889447624` + real macOS `47878563709`).** Ready for owner decision on **`W09`** release-blocker evidence (`evidence/w09-radiance-omni-qwen4-results.md`) and final `D03`/`D04`/`D05` sign-off.
 
 ## 1. Release Manifest Guarantees
 
@@ -31,7 +31,7 @@
 5. **`H12v` (macOS Seatbelt Unix-socket network relay):** Explicitly **built for v1** (`949e7fab`, `00f099e9`).
 6. **`H12w` (Windows AppContainer SID-restricted named-pipe network relay):** Explicitly **built for v1** (`92a47736`, `33a729f8`, `9a21f5e9`).
 7. **Chat `ModelInterpreter` progressive-disclosure topic lookup:** Approved v2 design built (`e90bc067`), cutting base prompt by >90% (`15,149` chars, clearing Radiance's 2,048-token prefix-cache step) and enabling automatic `"control_vector": "auto"` on Radiance (`kind: "radiance"`).
-8. **`D04b` (sandbox-only code-navigation aids study):** Built (`b0f41870`) and wired for live Radiance Omni A/B evaluation (`d04b-radiance-runner.ts`).
+8. **`D04b` (sandbox-only code-navigation aids study):** Built (`b0f41870`), wired for Radiance (`d04b-radiance-runner.ts`), and **completed live A/B study on Radiance Omni Qwen 4** (`evidence/d04b-radiance-omni-results.md`: `ripgrep-paged` & `changed-export-callers` **KEEP**, `code-map` & `neighbour-files` **DROP**).
 
 ## 4. Known Limitations
 
@@ -39,6 +39,7 @@
 - **Windows unattended operation:** Windows agent work runs only while the owner is signed in (non-elevated); unattended Windows service execution is out of scope for v1 by owner decision.
 - **macOS/Windows OS-native resource limits (`A08c`):** Deferred to post-v1; Linux cgroup/rlimit enforcement (`A08b`) is active in v1.
 - **Controller automatic failover:** No NimbleNewt-managed automatic controller failover in v1 (`K05`); promotion is an explicit, fenced, owner-authenticated action on the independent recovery endpoint.
+- **`W09` local-model single-run reliability (`qwen4-35b-a3b-iq4r-v4`):** Across 21 completed non-outage Variant D runs (`evidence/w09-radiance-omni-qwen4-results.md`), **8/9 distinct tasks achieved `verified-finish`** (`S 3/3`, `M 3/3`, `L 2/3`) and **9/9 passed 100% of hidden acceptance tests** with **0 silent/unclassified non-finishes**, but aggregate single-run false-done rate was `3/21 (14.3% > 5%)` and `c07m` (L) requires owner acceptance or further worker-guard iteration before `W09` flips.
 
 ## 5. Gate-to-Evidence Map
 
