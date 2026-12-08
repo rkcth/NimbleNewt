@@ -41,14 +41,14 @@ test("W09 third slice: one test-hygiene group (run only the named test files, ne
   assert.equal(COMPLETION_RULE_GROUPS.length, 8);
   assert.ok(!COMPLETION_TEST_RULE.includes("\n") && COMPLETION_TEST_RULE.split(". ").length === 3, "three short rules on one line");
   // The shortened wording, pinned where the room came from (each kept its meaning).
-  assert.ok(COMPLETION_PLAN_RULE.endsWith("Tick a step (- [x] ...) as soon as it is done and checked, so anyone can see what is left."), COMPLETION_PLAN_RULE);
+  assert.ok(COMPLETION_PLAN_RULE.includes('map each in order as - [x] C1: ... path/to/x.test.ts "test name"'), COMPLETION_PLAN_RULE);
   assert.ok(COMPLETION_CHECK_RULE.startsWith("You do not commit: your checkout at the end is your work, and it is committed after review."), COMPLETION_CHECK_RULE);
   assert.ok(COMPLETION_CHECK_RULE.includes("every required evidence item must be named in the work.end evidence with its file in your checkout, a plain file that is not empty;"), COMPLETION_CHECK_RULE);
   assert.ok(COMPLETION_CHECK_RULE.endsWith("A done that does not pass is refused with what failed: fix it and end again."), COMPLETION_CHECK_RULE);
   assert.ok(COMPLETION_END_RULE.endsWith("Never end with prose alone: it does not end the work."), COMPLETION_END_RULE);
   // The whole section, measured: the fixed-part budget (controller context/fixed-part.ts) records it.
-  assert.equal(COMPLETION_RULES.length, 2_598, `the rules are ${COMPLETION_RULES.length} characters`);
-  assert.equal(sharedSystemText(PI_AGENT_LAYOUT).length, 2_631);
+  assert.equal(COMPLETION_RULES.length, 2_549, `the rules are ${COMPLETION_RULES.length} characters`);
+  assert.equal(sharedSystemText(PI_AGENT_LAYOUT).length, 2_582);
 });
 
 test("W06 with W10: the report group names the real note, end and answer tools, says every ending carries a report and that the second agent cannot approve; the stuck agent's way out names the report", () => {

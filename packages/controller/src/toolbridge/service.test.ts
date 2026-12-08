@@ -247,7 +247,7 @@ for (const backend of backends) {
     const asked: string[] = [];
     c.checkoutHost.run = async (_call, request) => { asked.push(request.command ?? ""); return { ok: true, body: "", facts: {} }; };
     const refused = ["sleep 240", "sleep 4m && tail -n 20 /tmp/out.log", "  sleep 61\n", "sleep 300; cat log", "sleep 30 31", "/usr/bin/sleep infinity"];
-    const run = ["sleep 60", "sleep 5 && npm test", "sleep 240 &", "npm test; sleep 300", "sleep $T", "(sleep 240)", "sleep '240'", "node --test dist/a.test.js"];
+    const run = ["sleep 60", "sleep 5 && echo ok", "sleep 240 &", "echo ok; sleep 300", "sleep $T", "(sleep 240)", "sleep '240'", "node --test dist/a.test.js"];
     const seen: Record<string, BridgeResponse> = {};
     c.worker.script = c.session(async (s) => {
       for (const [i, command] of [...refused, ...run].entries()) seen[command] = await s.send("work.checkout", { action: "run", command }, `wg-${i}`);
@@ -275,10 +275,22 @@ for (const backend of backends) {
     c.worker.script = c.session(async (s) => {
       seen["write"] = await s.send("work.checkout", { action: "write", path: "a.txt", text: "x" });
       seen["read"] = await s.send("work.checkout", { action: "read", path: "a.txt" });
+      seen["search"] = await s.send("work.checkout", { action: "search", text: "needle", path: "src" }, "co-search");
+      seen["callers"] = await s.send("work.checkout", { action: "callers", path: "src/a.ts", text: "fn" }, "co-callers");
+      seen["unshippedMap"] = await s.send("work.checkout", { action: "code-map", path: "src" });
+      seen["unshippedNbr"] = await s.send("work.checkout", { action: "neighbour-files", path: "src/a.ts" });
     });
     await c.tick();
     assert.equal(good(seen["write"]!)["state"], "awaiting-approval", JSON.stringify(seen["write"]));
     assert.equal(good(seen["read"]!)["state"], "confirmed");
+    assert.equal(good(seen["search"]!)["state"], "confirmed", "D04b search is inspect class (read-only)");
+    assert.equal(good(seen["callers"]!)["state"], "confirmed", "D04b callers is inspect class (read-only)");
+    assert.equal(bad(seen["unshippedMap"]!).code, "invalid_command", "unshipped code-map is refused");
+    assert.equal(bad(seen["unshippedNbr"]!).code, "invalid_command", "unshipped neighbour-files is refused");
+    const ops = (await c.dispatcher.operations(c.dispatcherPrincipal, c.worker.starts[0]!.attemptId))!;
+    const coSearch = opOf(ops, "co-search", seen["search"]), coCallers = opOf(ops, "co-callers", seen["callers"]);
+    assert.deepEqual([coSearch.tool.name, coSearch.readOnly], ["nimblenewt.checkout-search", true]);
+    assert.deepEqual([coCallers.tool.name, coCallers.readOnly], ["nimblenewt.checkout-callers", true]);
   });
 
   suite("card W09b second review: every changing action is a workspace edit (with workspace edits set to ask the owner, an edit and a command wait as a write does and none reaches the host; their operations are not read-only), and a tool of another kind that bears a checkout name gets no right from the right to work", async (c) => {

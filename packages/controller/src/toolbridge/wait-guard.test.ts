@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WAIT_GUARD, leadingSleepSeconds, waitRefusal } from "./wait-guard.js";
+import { WAIT_GUARD, WIDE_TEST_GUARD, leadingSleepSeconds, waitRefusal, wideTestRefusal } from "./wait-guard.js";
 
 // Card W09 third slice: the checkout tool's run refuses a command that only waits (the bench's timeouts spent up to 29 minutes in `sleep 240` to `sleep 420` polls).
 
@@ -73,4 +73,38 @@ test("W09 third slice, second review: the forms the first review listed, as a ta
     const command = `sleep ${(a / 10).toFixed(1)} ${(b / 10).toFixed(1)} ${((600 - a - b) / 10).toFixed(1)}`;
     assert.equal(waitRefusal(command), undefined, command);
   }
+});
+
+test("W09 defensive guard: whole-package test suites are refused while targeted test files and non-test commands run", () => {
+  const refused = [
+    "npm test",
+    "npm run test",
+    "pnpm test",
+    "yarn test",
+    "cd /work/packages/controller && timeout 550 npm test 2>&1 | tail -n 20",
+    "cd /work/packages/controller && /opt/node/bin/node /work/node_modules/typescript/bin/tsc --build && timeout 550 npm test",
+    "CI=true npm test",
+    "env FOO=1 npm run test",
+    "node scripts/run-package-tests.mjs",
+    "/opt/node/bin/node --test",
+    "node --import ./scripts/offline-guard.mjs --test",
+    "cd /work && node --test 2>&1 | head -n 50",
+  ];
+  for (const cmd of refused) {
+    const r = wideTestRefusal(cmd);
+    assert.ok(r !== undefined && /whole-package test suite/.test(r) && /work-end/.test(r), JSON.stringify(cmd));
+  }
+  const allowed = [
+    "node --test dist/a.test.js",
+    "/opt/node/bin/node --import file:///work/scripts/offline-guard.mjs --test dist/chat/chat.test.js",
+    "cd /work/packages/controller && /opt/node/bin/node --test dist/chat/policy-edit.test.js dist/chat/commands.test.js",
+    "npm test -- dist/a.test.js",
+    "npm run build",
+    "npm run roadmap:check",
+    "npx tsc --build",
+    "echo npm test",
+    "grep 'npm test' package.json",
+    `npm test; ${"x".repeat(WIDE_TEST_GUARD.scan)}`,
+  ];
+  for (const cmd of allowed) assert.equal(wideTestRefusal(cmd), undefined, JSON.stringify(cmd));
 });

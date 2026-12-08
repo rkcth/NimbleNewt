@@ -1,8 +1,11 @@
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
-import { statfs } from "node:fs/promises";
+import { lstat, realpath, statfs } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { safeText } from "@nimblenewt/contracts";
+import { runChangedExportCallers } from "../codenav/aid-changed-callers.js";
+import { runRipgrepPaged } from "../codenav/aid-ripgrep.js";
+import { normalizeRelativePath } from "../codenav/workspace-walk.js";
 import type { SandboxLauncher } from "../sandbox/launcher.js";
 import type { ResourceLimits } from "../sandbox/limits.js";
 import type { SandboxRecipe } from "../sandbox/recipe.js";
@@ -15,7 +18,7 @@ import { removeTree } from "../sandbox/script.js";
  * The controller has already judged and recorded the call (the tool path) before the host is asked.
  */
 
-export interface CheckoutCall { readonly action: "read" | "write" | "edit" | "run"; readonly path?: string; readonly text?: string; readonly old?: string; readonly command?: string }
+export interface CheckoutCall { readonly action: "read" | "write" | "edit" | "run" | "search" | "callers"; readonly path?: string; readonly text?: string; readonly old?: string; readonly command?: string }
 export type CheckoutAnswer =
   | { readonly ok: true; readonly body: string; readonly facts: { readonly [key: string]: string | number | boolean | null } }
   | { readonly ok: false; readonly reason: string };
@@ -158,12 +161,123 @@ async function diskLow(folders: readonly string[], reserve: number): Promise<boo
   return false;
 }
 
+/** Runs the read-only D04b code-nav winning aids (`search` = `ripgrep-paged`, `callers` = `changed-export-callers`) strictly inside `workdir` without following symlinks or exposing `.git`. */
+async function runCodeNavCheckoutCall(workdir: string, call: CheckoutCall, timeoutMs: number, signal: AbortSignal): Promise<CheckoutAnswer> {
+  const maxTimeMs = Math.min(5_000, timeoutMs);
+  if (call.action === "search") {
+    if (typeof call.text !== "string" || call.text.length === 0) return { ok: false, reason: "search needs text (literal query)" };
+    try {
+      const res = await runRipgrepPaged({
+        workspaceRoot: workdir,
+        query: call.text,
+        isRegex: false,
+        ...(call.path !== undefined && call.path.length > 0 ? { subPath: call.path } : {}),
+        ...(call.old !== undefined && call.old.length > 0 ? { cursor: call.old } : {}),
+        budget: { maxTimeMs },
+        signal,
+      });
+      if (signal.aborted) throw new Error("the search was stopped");
+      const raw = res.matches.map((m) => `${m.file}:${m.line}:${m.column}:${m.text}`).join("\n");
+      const shown = cutMiddle(raw, CHECKOUT_TOOL_LIMITS.bodyChars);
+      return {
+        ok: true,
+        body: shown.text,
+        facts: {
+          aid: "ripgrep-paged",
+          backend: res.backend,
+          totalMatches: res.totalMatches,
+          returnedMatches: res.returnedMatches,
+          truncated: res.truncated || shown.truncated,
+          treeHash: res.treeHash,
+          ...(res.nextCursor !== undefined ? { nextCursor: res.nextCursor } : {}),
+          ...(res.staleCursor ? { staleCursor: true } : {}),
+          ...(res.budgetExceeded !== undefined ? { budgetExceeded: res.budgetExceeded } : {}),
+        },
+      };
+    } catch (error) {
+      if (signal.aborted) throw new Error("the search was stopped");
+      const code = (error as { code?: unknown } | null)?.code;
+      const msg = code === "ENOENT"
+        ? `${JSON.stringify(call.path ?? ".").slice(0, 200)} does not exist in your checkout`
+        : String((error as Error)?.message ?? error);
+      return { ok: false, reason: safeText(msg, 300) };
+    }
+  }
+
+  // action === "callers"
+  if (typeof call.path !== "string" || call.path.length === 0) return { ok: false, reason: "callers needs path (a file in your checkout)" };
+  try {
+    const normPath = normalizeRelativePath(call.path);
+    const realRoot = await realpath(resolve(workdir));
+    const candidate = resolve(realRoot, normPath);
+    if (candidate !== realRoot && !candidate.startsWith(realRoot + sep)) {
+      return { ok: false, reason: `${JSON.stringify(call.path).slice(0, 200)} is not inside your checkout` };
+    }
+    const info = await lstat(candidate);
+    if (info.isSymbolicLink()) return { ok: false, reason: `symlink refused: ${call.path}` };
+    if (!info.isFile()) return { ok: false, reason: `${JSON.stringify(call.path).slice(0, 200)} is not a file` };
+    const realCand = await realpath(candidate);
+    if (realCand !== realRoot && !realCand.startsWith(realRoot + sep)) {
+      return { ok: false, reason: `${JSON.stringify(call.path).slice(0, 200)} leads outside your checkout through a link` };
+    }
+    const exports = typeof call.text === "string" && call.text.trim().length > 0
+      ? call.text.split(",").map((s) => s.trim()).filter((s) => s.length > 0)
+      : undefined;
+    const res = await runChangedExportCallers({
+      workspaceRoot: workdir,
+      changedFiles: [{ path: normPath, ...(exports !== undefined && exports.length > 0 ? { exports } : {}) }],
+      budget: { maxTimeMs },
+    });
+    if (signal.aborted) throw new Error("the callers lookup was stopped");
+    const lines: string[] = [];
+    if (res.status === "unsupported") {
+      lines.push(res.unsupportedReason ?? "unsupported language/framework");
+    } else if (res.changedExports.length === 0) {
+      lines.push(`No exported symbols found in ${normPath}.`);
+    } else {
+      for (const entry of res.changedExports) {
+        const lang = entry.framework !== undefined ? `${entry.language}/${entry.framework}` : entry.language;
+        lines.push(`export ${entry.symbol} (${entry.definedIn}, ${lang}): ${entry.callers.length} caller(s)${entry.truncatedCallers ? " [truncated]" : ""}`);
+        for (const ref of entry.callers) {
+          lines.push(`  ${ref.file}:${ref.line} [${ref.kind}] ${ref.snippet}`);
+        }
+      }
+    }
+    const shown = cutMiddle(lines.join("\n"), CHECKOUT_TOOL_LIMITS.bodyChars);
+    return {
+      ok: true,
+      body: shown.text,
+      facts: {
+        aid: "changed-export-callers",
+        status: res.status,
+        path: normPath,
+        exportsChecked: res.changedExports.length,
+        totalCallers: res.changedExports.reduce((n, e) => n + e.callers.length, 0),
+        truncated: res.truncated || shown.truncated,
+        treeHash: res.treeHash,
+        ...(res.unsupportedReason !== undefined ? { unsupportedReason: safeText(res.unsupportedReason, 200) } : {}),
+        ...(res.budgetExceeded !== undefined ? { budgetExceeded: res.budgetExceeded } : {}),
+      },
+    };
+  } catch (error) {
+    if (signal.aborted) throw new Error("the callers lookup was stopped");
+    const code = (error as { code?: unknown } | null)?.code;
+    const msg = code === "ENOENT"
+      ? `${JSON.stringify(call.path).slice(0, 200)} does not exist in your checkout`
+      : String((error as Error)?.message ?? error);
+    return { ok: false, reason: safeText(msg, 300) };
+  }
+}
+
 /** One call, in a sandbox of its own. Answers the call's result, or throws: `mayHaveActed` for a call that changes the checkout and did not end cleanly, a plain error for one that could not start or only read. */
 export async function runCheckoutCall(ctx: CheckoutRunContext, call: CheckoutCall, signal: AbortSignal): Promise<CheckoutAnswer> {
-  const changes = call.action !== "read";
+  const changes = call.action !== "read" && call.action !== "search" && call.action !== "callers";
   if (signal.aborted) throw new Error("the call was stopped before it started");
   const { wallTimeMs, ...processLimits } = ctx.limits;
   const timeoutMs = Math.max(1000, Math.min(CHECKOUT_TOOL_LIMITS.timeoutMs, wallTimeMs ?? CHECKOUT_TOOL_LIMITS.timeoutMs));
+  if (call.action === "search" || call.action === "callers") {
+    return await runCodeNavCheckoutCall(ctx.recipe.workdir, call, timeoutMs, signal);
+  }
   const limits: ResourceLimits = { ...processLimits, processes: Math.min(processLimits.processes ?? CHECKOUT_TOOL_LIMITS.processes, CHECKOUT_TOOL_LIMITS.processes) };
   const isRun = call.action === "run";
   if (isRun && (typeof call.command !== "string" || call.command.length === 0)) return { ok: false, reason: "run needs command" };

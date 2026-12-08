@@ -194,15 +194,17 @@ export interface DoneCheckRequest {
 }
 
 /**
- * One call of the agent's checkout tool (card W09b), as the controller hands it to the host that holds the attempt: read, write or edit one file of the checkout (a path relative to it), or run one bash command in it. The host runs it in a
- * sandbox of its own made from the attempt's (the checkout as /work, no network, the attempt's and the owner's limits, an empty home and scratch), never in the worker process, and keeps every path inside the checkout.
+ * One call of the agent's checkout tool (cards W09b, D04b), as the controller hands it to the host that holds the attempt: read, write or edit one file of the checkout (a path relative to it), run one bash command in it,
+ * search the checkout with paged ripgrep (`search`), or list workspace callers of a changed file's exports (`callers`). File writes/edits/commands run in a sandbox of their own made from the attempt's (the checkout as /work,
+ * no network, the attempt's and the owner's limits, an empty home and scratch), never in the worker process, and every action keeps paths strictly inside the checkout without following symlinks or reading `.git`.
  */
 export interface CheckoutToolRequest {
-  readonly action: "read" | "write" | "edit" | "run";
+  readonly action: "read" | "write" | "edit" | "run" | "search" | "callers";
+  /** read/write/edit: relative file/dir path; search: optional subPath; callers: changed file path. */
   readonly path?: string;
-  /** write: the whole new text; edit: the text that replaces `old`. */
+  /** write: the whole new text; edit: the text that replaces `old`; search: literal query; callers: optional comma-separated export names. */
   readonly text?: string;
-  /** edit: text that occurs exactly once in the file. */
+  /** edit: text that occurs exactly once in the file; search: optional continuation cursor (`nextCursor`). */
   readonly old?: string;
   readonly command?: string;
 }

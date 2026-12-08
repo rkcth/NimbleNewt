@@ -35,45 +35,45 @@
 
 | Task | Size | Best Outcome | Best Run ID | Commit | Wall | Hidden Tests | All Non-Outage Runs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `flaky-proposal` | S | **verified-finish** | `flaky-proposal-WD-r1-20261207T150658` | `e90bc067` | 23.2m | 5/5 (PASS) | verified-finish(5/5) |
-| `quote-lines` | S | **verified-finish** | `quote-lines-WD-r1-20261207T172127` | `af8879f2` | 27.8m | 15/15 (PASS) | verified-finish(15/15) |
-| `grant-proposals` | S | **verified-finish** | `grant-proposals-WD-r1-20261208T072255` | `67617523` | 53.7m | 18/18 (PASS) | timeout(17/18), timeout(18/18), timeout(18/18), timeout(18/18), verified-finish(18/18) |
-| `c07n` | M | **verified-finish** | `c07n-WD-r1-20261207T185249` | `96114b5b` | 36.6m | 16/16 (PASS) | verified-finish(16/16) |
-| `phrase-hints` | M | **verified-finish** | `phrase-hints-WD-r1-20261207T185249` | `96114b5b` | 72.9m | 19/19 (PASS) | verified-finish(19/19) |
-| `landing-proposal` | M | **verified-finish** | `landing-proposal-WD-r1-20261208T061541` | `67617523` | 87.8m | 28/28 (PASS) | stopped-early(28/28), stopped-early(28/28), wrong(24/28), verified-finish(28/28) |
-| `m03h-1` | L | **verified-finish** | `m03h-1-WD-r1-20261208T031707` | `67617523` | 80.7m | 40/40 (PASS) | verified-finish(40/40) |
-| `l02e-2` | L | **verified-finish** | `l02e-2-WD-r1-20261208T035539` | `67617523` | 126.9m | 28/28 (PASS) | stopped-early(28/28), verified-finish(28/28) |
-| `c07m` | L | **stopped-early** | `c07m-WD-r1-20261207T200838` | `96114b5b` | 70.5m | 66/66 (PASS) | stopped-early(66/66), stopped-early(66/66), stopped-early(65/66), wrong(65/66), wrong(65/66) |
+| `flaky-proposal` | S | **verified-finish** | `flaky-proposal (WD-r1 2026-12-07 15:06:58)` | `e90bc067` | 23.2m | 5/5 (PASS) | verified-finish(5/5) |
+| `quote-lines` | S | **verified-finish** | `quote-lines (WD-r1 2026-12-07 17:21:27)` | `af8879f2` | 27.8m | 15/15 (PASS) | verified-finish(15/15) |
+| `grant-proposals` | S | **verified-finish** | `grant-proposals (WD-r1 2026-12-08 07:22:55)` | `67617523` | 53.7m | 18/18 (PASS) | timeout(17/18), timeout(18/18), timeout(18/18), timeout(18/18), verified-finish(18/18) |
+| `c07n` | M | **verified-finish** | `c07n (WD-r1 2026-12-07 18:52:49)` | `96114b5b` | 36.6m | 16/16 (PASS) | verified-finish(16/16) |
+| `phrase-hints` | M | **verified-finish** | `phrase-hints (WD-r1 2026-12-07 18:52:49)` | `96114b5b` | 72.9m | 19/19 (PASS) | verified-finish(19/19) |
+| `landing-proposal` | M | **verified-finish** | `landing-proposal (WD-r1 2026-12-08 06:15:41)` | `67617523` | 87.8m | 28/28 (PASS) | stopped-early(28/28), stopped-early(28/28), wrong(24/28), verified-finish(28/28) |
+| `m03h-1` | L | **verified-finish** | `m03h-1 (WD-r1 2026-12-08 03:17:07)` | `67617523` | 80.7m | 40/40 (PASS) | verified-finish(40/40) |
+| `l02e-2` | L | **verified-finish** | `l02e-2 (WD-r1 2026-12-08 03:55:39)` | `67617523` | 126.9m | 28/28 (PASS) | stopped-early(28/28), verified-finish(28/28) |
+| `c07m` | L | **stopped-early** | `c07m (WD-r1 2026-12-07 20:08:38)` | `96114b5b` | 70.5m | 66/66 (PASS) | stopped-early(66/66), stopped-early(66/66), stopped-early(65/66), wrong(65/66), wrong(65/66) |
 
 ## Complete Run Ledger (All 25 Qwen 4 Variant D Runs)
 
 | # | Run ID | Size | Commit | Outcome | Cause | Wall | Hidden | Agent Calls | 2nd Agent Calls |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `flaky-proposal-WD-r1-20261207T150658` | S | `e90bc067` | `verified-finish` | `verified` | 23.2m | 5/5 | 118 | 3 |
-| 2 | `landing-proposal-WD-r1-20261207T153146` | M | `e90bc067` | `stopped-early` | `ended-blocked` | 31.5m | 28/28 | 314 | 0 |
-| 3 | `quote-lines-WD-r1-20261207T172127` | S | `af8879f2` | `verified-finish` | `verified` | 27.8m | 15/15 | 157 | 3 |
-| 4 | `c07n-WD-r1-20261207T185249` | M | `96114b5b` | `verified-finish` | `verified` | 36.6m | 16/16 | 290 | 3 |
-| 5 | `grant-proposals-WD-r1-20261207T185249` | S | `96114b5b` | `timeout` | `wall-limit` | 60.0m | 17/18 | 423 | 0 |
-| 6 | `phrase-hints-WD-r1-20261207T185249` | M | `96114b5b` | `verified-finish` | `verified` | 72.9m | 19/19 | 463 | 3 |
-| 7 | `l02e-2-WD-r1-20261207T195605` | L | `96114b5b` | `stopped-early` | `ended-blocked` | 72.5m | 28/28 | 509 | 0 |
-| 8 | `c07m-WD-r1-20261207T200838` | L | `96114b5b` | `stopped-early` | `ended-blocked` | 70.5m | 66/66 | 530 | 0 |
-| 9 | `landing-proposal-WD-r1-20261207T214430` | M | `6d10f742` | `stopped-early` | `ended-blocked` | 32.1m | 28/28 | 274 | 3 |
-| 10 | `grant-proposals-WD-r1-20261207T224021` | S | `67617523` | `timeout` | `wall-limit` | 60.0m | 18/18 | 307 | 0 |
-| 11 | `landing-proposal-WD-r1-20261207T224021` | M | `67617523` | `error` | `server-unavailable` | 77.0m | 23/28 | 312 | 0 |
-| 12 | `m03h-1-WD-r1-20261207T234426` | L | `67617523` | `error` | `server-unavailable` | 11.9m | 4/40 | 91 | 0 |
-| 13 | `l02e-2-WD-r1-20261207T235843` | L | `67617523` | `error` | `server-unavailable` | 0.7m | 0/28 | 4 | 0 |
-| 14 | `c07m-WD-r1-20261207T235955` | L | `67617523` | `error` | `server-unavailable` | 0.6m | 8/24 | 4 | 0 |
-| 15 | `grant-proposals-WD-r1-20261208T021206` | S | `67617523` | `timeout` | `wall-limit` | 60.0m | 18/18 | 433 | 0 |
-| 16 | `landing-proposal-WD-r1-20261208T021206` | M | `67617523` | `wrong` | `false-done` | 102.8m | 24/28 | 323 | 3 |
-| 17 | `m03h-1-WD-r1-20261208T031707` | L | `67617523` | `verified-finish` | `verified` | 80.7m | 40/40 | 538 | 3 |
-| 18 | `l02e-2-WD-r1-20261208T035539` | L | `67617523` | `verified-finish` | `verified` | 126.9m | 28/28 | 758 | 3 |
-| 19 | `grant-proposals-WD-r1-20261208T061541` | S | `67617523` | `timeout` | `wall-limit` | 60.0m | 18/18 | 290 | 2 |
-| 20 | `c07m-WD-r1-20261208T044028` | L | `67617523` | `stopped-early` | `ended-blocked` | 158.9m | 66/66 | 905 | 3 |
-| 21 | `landing-proposal-WD-r1-20261208T061541` | M | `67617523` | `verified-finish` | `verified` | 87.8m | 28/28 | 257 | 3 |
-| 22 | `grant-proposals-WD-r1-20261208T072255` | S | `67617523` | `verified-finish` | `verified` | 53.7m | 18/18 | 232 | 3 |
-| 23 | `c07m-WD-r1-20261208T072255` | L | `67617523` | `stopped-early` | `ended-blocked` | 76.4m | 65/66 | 612 | 3 |
-| 24 | `c07m-WD-r1-20261208T084133` | L | `67617523` | `wrong` | `false-done` | 61.5m | 65/66 | 698 | 3 |
-| 25 | `c07m-WD-r1-20261208T094513` | L | `67617523` | `wrong` | `false-done` | 99.4m | 65/66 | 688 | 3 |
+| 1 | `flaky-proposal (WD-r1 2026-12-07 15:06:58)` | S | `e90bc067` | `verified-finish` | `verified` | 23.2m | 5/5 | 118 | 3 |
+| 2 | `landing-proposal (WD-r1 2026-12-07 15:31:46)` | M | `e90bc067` | `stopped-early` | `ended-blocked` | 31.5m | 28/28 | 314 | 0 |
+| 3 | `quote-lines (WD-r1 2026-12-07 17:21:27)` | S | `af8879f2` | `verified-finish` | `verified` | 27.8m | 15/15 | 157 | 3 |
+| 4 | `c07n (WD-r1 2026-12-07 18:52:49)` | M | `96114b5b` | `verified-finish` | `verified` | 36.6m | 16/16 | 290 | 3 |
+| 5 | `grant-proposals (WD-r1 2026-12-07 18:52:49)` | S | `96114b5b` | `timeout` | `wall-limit` | 60.0m | 17/18 | 423 | 0 |
+| 6 | `phrase-hints (WD-r1 2026-12-07 18:52:49)` | M | `96114b5b` | `verified-finish` | `verified` | 72.9m | 19/19 | 463 | 3 |
+| 7 | `l02e-2 (WD-r1 2026-12-07 19:56:05)` | L | `96114b5b` | `stopped-early` | `ended-blocked` | 72.5m | 28/28 | 509 | 0 |
+| 8 | `c07m (WD-r1 2026-12-07 20:08:38)` | L | `96114b5b` | `stopped-early` | `ended-blocked` | 70.5m | 66/66 | 530 | 0 |
+| 9 | `landing-proposal (WD-r1 2026-12-07 21:44:30)` | M | `6d10f742` | `stopped-early` | `ended-blocked` | 32.1m | 28/28 | 274 | 3 |
+| 10 | `grant-proposals (WD-r1 2026-12-07 22:40:21)` | S | `67617523` | `timeout` | `wall-limit` | 60.0m | 18/18 | 307 | 0 |
+| 11 | `landing-proposal (WD-r1 2026-12-07 22:40:21)` | M | `67617523` | `error` | `server-unavailable` | 77.0m | 23/28 | 312 | 0 |
+| 12 | `m03h-1 (WD-r1 2026-12-07 23:44:26)` | L | `67617523` | `error` | `server-unavailable` | 11.9m | 4/40 | 91 | 0 |
+| 13 | `l02e-2 (WD-r1 2026-12-07 23:58:43)` | L | `67617523` | `error` | `server-unavailable` | 0.7m | 0/28 | 4 | 0 |
+| 14 | `c07m (WD-r1 2026-12-07 23:59:55)` | L | `67617523` | `error` | `server-unavailable` | 0.6m | 8/24 | 4 | 0 |
+| 15 | `grant-proposals (WD-r1 2026-12-08 02:12:06)` | S | `67617523` | `timeout` | `wall-limit` | 60.0m | 18/18 | 433 | 0 |
+| 16 | `landing-proposal (WD-r1 2026-12-08 02:12:06)` | M | `67617523` | `wrong` | `false-done` | 102.8m | 24/28 | 323 | 3 |
+| 17 | `m03h-1 (WD-r1 2026-12-08 03:17:07)` | L | `67617523` | `verified-finish` | `verified` | 80.7m | 40/40 | 538 | 3 |
+| 18 | `l02e-2 (WD-r1 2026-12-08 03:55:39)` | L | `67617523` | `verified-finish` | `verified` | 126.9m | 28/28 | 758 | 3 |
+| 19 | `grant-proposals (WD-r1 2026-12-08 06:15:41)` | S | `67617523` | `timeout` | `wall-limit` | 60.0m | 18/18 | 290 | 2 |
+| 20 | `c07m (WD-r1 2026-12-08 04:40:28)` | L | `67617523` | `stopped-early` | `ended-blocked` | 158.9m | 66/66 | 905 | 3 |
+| 21 | `landing-proposal (WD-r1 2026-12-08 06:15:41)` | M | `67617523` | `verified-finish` | `verified` | 87.8m | 28/28 | 257 | 3 |
+| 22 | `grant-proposals (WD-r1 2026-12-08 07:22:55)` | S | `67617523` | `verified-finish` | `verified` | 53.7m | 18/18 | 232 | 3 |
+| 23 | `c07m (WD-r1 2026-12-08 07:22:55)` | L | `67617523` | `stopped-early` | `ended-blocked` | 76.4m | 65/66 | 612 | 3 |
+| 24 | `c07m (WD-r1 2026-12-08 08:41:33)` | L | `67617523` | `wrong` | `false-done` | 61.5m | 65/66 | 698 | 3 |
+| 25 | `c07m (WD-r1 2026-12-08 09:45:13)` | L | `67617523` | `wrong` | `false-done` | 99.4m | 65/66 | 688 | 3 |
 
 ## Owner Decision Options for `W09`
 

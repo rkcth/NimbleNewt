@@ -1,4 +1,4 @@
-import { waitRefusal } from "./wait-guard.js";
+import { waitRefusal, wideTestRefusal } from "./wait-guard.js";
 import { createHash } from "node:crypto";
 import { parseName, wireName } from "@nimblenewt/registry";
 import type { AgentMessageService } from "../messaging/index.js";
@@ -225,10 +225,12 @@ const ADMITTED: ReadonlySet<BridgeOperation> = new Set([...WRITES].filter((op) =
 /** The actions of `toolbox.proposal` (card T08) that only read; every other action (and one that is not known, which the operation refuses) is a write: a pause refuses it and a recorded call is admitted as an effect. */
 const PROPOSAL_READS: ReadonlySet<unknown> = new Set(["list", "get"]);
 export const PROPOSAL_ACTIONS = ["propose", "promote", "revise", "rebase", "withdraw", "list", "get", "decide"] as const;
+/** Card W09b & D04b: checkout actions that only inspect the checkout (read-only, `inspect` class, not admitted as state writes). */
+const CHECKOUT_READS: ReadonlySet<unknown> = new Set(["read", "search", "callers"]);
 /** Whether a request writes (what a pause refuses), by its operation and, for the one operation with several actions, its action. */
 const writes = (op: string, args: unknown): boolean => WRITES.has(op as BridgeOperation) || (op === "toolbox.proposal" && !PROPOSAL_READS.has((args as { action?: unknown } | undefined)?.action))
-  // Card W09b: a checkout read only looks; a write, an edit, a command (and an action that is not known, which the operation refuses) is a write.
-  || (op === "work.checkout" && (args as { action?: unknown } | undefined)?.action !== "read");
+  // Card W09b & D04b: checkout read, search and callers only look; write, edit, run (and any unknown action, which the operation refuses) are writes.
+  || (op === "work.checkout" && !CHECKOUT_READS.has((args as { action?: unknown } | undefined)?.action));
 /** The activity step of a `toolbox.proposal` write (card T08). */
 const proposalStep = (agent: string, action: unknown, id: (key: string) => string, result: JsonObject): string =>
   action === "promote" ? `${agent} offered its tool ${typeof result["from"] === "object" && result["from"] !== null ? String((result["from"] as { name?: unknown }).name ?? "unknown").slice(0, 120) : "unknown"} as shared tool ${id("name")}, proposal ${id("proposalId")}, through the bridge (a suggestion: it changes nothing until a maintainer decides).`
@@ -1157,24 +1159,34 @@ export class ToolExecutionService {
    */
   async #checkout(c: Context, gateway: BoundGateway, args: JsonObject): Promise<BridgeResponse> {
     const action = args["action"];
-    if (action !== "read" && action !== "write" && action !== "edit" && action !== "run") return invalid("action", "must be read, write, edit or run");
-    const fields = action === "read" ? ["path"] : action === "write" ? ["path", "text"] : action === "edit" ? ["path", "old", "text"] : ["command"];
+    if (action !== "read" && action !== "write" && action !== "edit" && action !== "run" && action !== "search" && action !== "callers") {
+      return invalid("action", "must be read, write, edit, run, search or callers");
+    }
+    const required = action === "read" ? ["path"] : action === "write" ? ["path", "text"] : action === "edit" ? ["path", "old", "text"] : action === "run" ? ["command"] : action === "search" ? ["text"] : ["path"];
+    const optional = action === "search" ? ["path", "old"] : action === "callers" ? ["text"] : [];
     // The tool lists every action's fields, so a model may fill in one that this action does not use: it is left aside. A name that is not a field of the tool is refused.
     onlyKnown(args, ["action", "path", "text", "old", "command"]);
     const request: Record<string, string> = { action };
-    for (const k of fields) {
+    for (const k of required) {
       const v = args[k];
-      const max = k === "path" ? CHECKOUT_LIMITS.path : k === "command" ? CHECKOUT_LIMITS.command : CHECKOUT_LIMITS.text;
-      const empty = k === "text";
+      const max = k === "path" ? CHECKOUT_LIMITS.path : k === "command" ? CHECKOUT_LIMITS.command : action === "search" && k === "text" ? 500 : CHECKOUT_LIMITS.text;
+      const empty = k === "text" && action !== "search";
       if (typeof v !== "string" || (!empty && v.length === 0) || v.length > max || v.includes("\0")) return invalid(k, `${action} needs ${k}: text of ${empty ? 0 : 1} to ${max} characters without a NUL`);
       request[k] = v;
     }
-    // W09 third slice: a command that only waits (a long sleep, alone or before the next command) is refused before it is recorded or run, with a hint to run the named test instead (`wait-guard.ts`).
-    const waits = action === "run" ? waitRefusal(request["command"]!) : undefined;
+    for (const k of optional) {
+      const v = args[k];
+      if (v === undefined || v === "") continue;
+      const max = CHECKOUT_LIMITS.path;
+      if (typeof v !== "string" || v.length > max || v.includes("\0")) return invalid(k, `${action} ${k}: must be text of at most ${max} characters without a NUL`);
+      request[k] = v;
+    }
+    // W09 defensive guards: refuse commands that only sleep-wait or invoke whole-package test suites (`wait-guard.ts`).
+    const waits = action === "run" ? (waitRefusal(request["command"]!) ?? wideTestRefusal(request["command"]!)) : undefined;
     if (waits !== undefined) return invalid("command", waits);
     const checkout = this.#deps.checkout;
     if (checkout === undefined) throw new DomainError("unavailable", "this controller cannot run the checkout tool");
-    const changes = action !== "read";
+    const changes = !CHECKOUT_READS.has(action);
     const result = await gateway.call(
       { callId: c.callId, tool: { name: `nimblenewt.checkout-${action}`, version: CHECKOUT_TOOL_VERSION, kind: "builtin" }, args: request, target: { kind: "workspace", id: c.taskId } },
       { kind: "local", run: async (signal) => {

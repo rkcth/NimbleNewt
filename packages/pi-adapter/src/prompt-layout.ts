@@ -37,8 +37,8 @@ export interface PromptLayout {
  * (W11). Changing any of it changes the head of every agent's request (one re-read of the cached prefix per agent), so it changes only with the code.
  */
 export const COMPLETION_INTRO = "How to finish your work (these rules hold for every task):";
-/** Plan and steps. PLAN.md at the top of the checkout is what the host reads for the owner when the work stops early (W03). */
-export const COMPLETION_PLAN_RULE = `Keep a ${PLAN_FILE} at the top of your checkout, written before you change anything: one Markdown checkbox line (- [ ] ...) per step, in order. Keep each step small: one change and its tests. Tick a step (- [x] ...) as soon as it is done and checked, so anyone can see what is left.`;
+/** Plan and steps. PLAN.md at the top of the checkout is what the host reads for the owner when the work stops early (W03), and maps contract clauses C1..Cn when present (W09). */
+export const COMPLETION_PLAN_RULE = `Keep ${PLAN_FILE} at checkout top before editing: one checkbox (- [ ] ...) per step, ticked (- [x] ...) when done. Keep each step small. When clauses C1..Cn are given, map each in order as - [x] C1: ... path/to/x.test.ts "test name".`;
 /** No commit; what the done check looks at (W05; the plan file is not counted as a change, W06 second review). The check runs only for a task whose contract names evidence or checks, and such a task's first prompt says so (the dispatcher's done note), so the rule is conditional. */
 export const COMPLETION_CHECK_RULE = `You do not commit: your checkout at the end is your work, and it is committed after review. When the task names required evidence or checks (you are told so at the start), a done is checked before it is taken: your checkout must hold a change against the task's base other than ${PLAN_FILE} (your plan is a working note, not the work); every required evidence item must be named in the work.end evidence with its file in your checkout, a plain file that is not empty; and the checks the task names are run by the host in your sandbox and must pass. A done that does not pass is refused with what failed: fix it and end again.`;
 /**

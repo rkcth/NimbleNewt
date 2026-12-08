@@ -318,6 +318,8 @@ test("card W09b: the checkout tool shows a file's text or a command's output wit
   const now = createBridge({ send: async (r) => { sent.push(r); return r.args?.["action"] === "read" ? { ok: true, result: { state: "confirmed", operationId: "top-1", path: "a.txt", body: "one\ntwo\n" } } : { ok: true, result: { state: "refused", reason: "paused" } }; } });
   assert.equal(await tool(now).execute({ action: "read", path: "a.txt" }, { callId: "call_1" } as never), '{"state":"confirmed","operationId":"top-1","path":"a.txt"}\none\ntwo\n');
   assert.equal(await tool(now).execute({ action: "run", command: "ls" }, { callId: "call_2" } as never), '{"state":"refused","reason":"paused"}');
+  assert.match(tool(now).description, /search \{text,path\?,old\?:cursor\}, callers \{path,text\?:csv\}/);
+  assert.doesNotMatch(tool(now).description, /code-map|neighbour/);
   assert.deepEqual(sent.map((r) => [r.op, r.args]), [["work.checkout", { action: "read", path: "a.txt" }], ["work.checkout", { action: "run", command: "ls" }]]);
   const old = createBridge({ send: async (r) => ({ ok: false, code: "invalid_command", message: `op: ${r.op} is not an operation of the bridge` }) });
   assert.match(String(await tool(old).execute({ action: "read", path: "a" }, { callId: "call_3" } as never)), /^refused \(unknown_tool\): work\.checkout is not available on this controller; nothing was read, changed or run/);

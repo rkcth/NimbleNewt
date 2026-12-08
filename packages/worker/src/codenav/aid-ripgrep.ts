@@ -32,6 +32,8 @@ export interface RipgrepPagedInput {
   readonly budget?: CodeNavBudget;
   /** Test seam: forces the pure-Node fallback even if `rg` is installed. */
   readonly forceFallback?: boolean;
+  /** Optional abort signal to cancel search promptly. */
+  readonly signal?: AbortSignal;
 }
 
 export interface RipgrepPagedResult extends CodeNavEnvelope {
@@ -102,6 +104,7 @@ async function runRipgrepCli(
     "--json",
     "--no-config",
     "--sort=path",
+    "--glob=!.git",
     "--glob=!.git/**",
     "--glob=!node_modules/**",
     "--glob=!dist/**",
@@ -118,6 +121,8 @@ async function runRipgrepCli(
       cwd: realRoot,
       timeout: timeoutMs,
       maxBuffer: 8 * 1024 * 1024,
+      env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", LC_ALL: "C" },
+      ...(input.signal !== undefined ? { signal: input.signal } : {}),
     });
     return parseRipgrepJson(stdout);
   } catch (err) {
@@ -178,6 +183,7 @@ async function runNodeFallback(
   const readFiles: DependencyRead[] = [];
 
   for (const wf of files) {
+    if (input.signal?.aborted) throw new Error("the search was stopped");
     if (!tracker.checkTime()) break;
     const loaded = await readTextFileSafe(wf);
     if (loaded === undefined) continue;

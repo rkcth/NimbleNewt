@@ -68,3 +68,116 @@ export function waitRefusal(command: string): string | undefined {
   // Rounded up, so a refused wait is never named as 60 s or less (first review: `sleep 60.4` read "waits 60 s (more than 60 s)").
   return `a command that waits ${Number.isFinite(s) ? `${Math.ceil(s)} s` : "without end"} (more than ${WAIT_GUARD.maxSleepSeconds} s) is not run: run the test files you named directly (for example node --test followed by the file) and read their result; once the build and those tests pass, end with work-end`;
 }
+
+export const WIDE_TEST_GUARD = { scan: 2_000, segments: 16, tokens: 32 } as const;
+
+const WIDE_TEST_REFUSAL = "running a whole-package test suite is not allowed during task work: run only the specific compiled test file(s) your change touches (for example node --test dist/path/to/file.test.js), then end with work-end";
+const PKG_MANAGERS = new Set(["npm", "pnpm", "yarn"]);
+const NODE_BINS = new Set(["node", "/usr/bin/node", "/usr/local/bin/node", "/opt/node/bin/node", "node.exe"]);
+const NODE_FLAG_WITH_VALUE = new Set(["--import", "-r", "--require", "--loader", "--conditions", "-C", "--test-name-pattern", "--test-reporter", "--test-reporter-destination", "--test-timeout", "--test-concurrency", "--test-shard"]);
+
+function baseName(word: string): string {
+  const slash = Math.max(word.lastIndexOf("/"), word.lastIndexOf("\\"));
+  return slash >= 0 ? word.slice(slash + 1) : word;
+}
+
+/** Splits one shell segment before pipes, redirections or comments into plain words, bounded. */
+function segmentTokens(seg: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < seg.length && out.length < WIDE_TEST_GUARD.tokens) {
+    while (i < seg.length && SPACE.has(seg[i]!)) i++;
+    if (i >= seg.length) break;
+    const ch = seg[i]!;
+    if (ch === "#" || ch === "|" || ch === ">" || ch === "<") break;
+    // Skip `2>&1` or `1>/dev/null` redirections at token start.
+    if (ch >= "0" && ch <= "9" && (seg[i + 1] === ">" || seg[i + 1] === "<")) break;
+    const start = i;
+    while (i < seg.length && !SPACE.has(seg[i]!) && !"|><#".includes(seg[i]!)) i++;
+    out.push(seg.slice(start, i));
+  }
+  return out;
+}
+
+/** Strips harmless leading wrappers (`env`, `VAR=val`, `timeout N`, `time`, `nice`, `nohup`, `command`) from a token list. */
+function stripWrappers(tokens: readonly string[]): readonly string[] {
+  let i = 0;
+  while (i < tokens.length) {
+    const t = tokens[i]!;
+    if (t === "env" || t === "time" || t === "command" || t === "nohup") { i++; continue; }
+    if (t === "nice") { i++; if (tokens[i] === "-n") i += 2; continue; }
+    if (t === "timeout") {
+      i++;
+      while (i < tokens.length && tokens[i]!.startsWith("-")) {
+        const flag = tokens[i]!;
+        i++;
+        if (flag === "-k" || flag === "-s" || flag === "--kill-after" || flag === "--signal") i++;
+      }
+      if (i < tokens.length) i++; // duration argument
+      continue;
+    }
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t)) { i++; continue; }
+    break;
+  }
+  return tokens.slice(i);
+}
+
+/** Whether a single stripped shell segment invokes a whole-package test runner without naming specific test files. */
+function isWideTestSegment(tokens: readonly string[]): boolean {
+  if (tokens.length === 0) return false;
+  const bin = baseName(tokens[0]!);
+  // `npm test` / `npm run test` (also pnpm/yarn) without `-- <file>` forwarding.
+  if (PKG_MANAGERS.has(bin)) {
+    const sub = tokens[1];
+    const isTest = sub === "test" || (sub === "run" && tokens[2] === "test");
+    if (!isTest) return false;
+    const dashDash = tokens.indexOf("--");
+    // Allow explicit file forwarding like `npm test -- dist/a.test.js`.
+    return dashDash < 0 || dashDash === tokens.length - 1;
+  }
+  // `node ... run-package-tests.mjs` or bare `node ... --test` with no positional test file arguments.
+  if (NODE_BINS.has(tokens[0]!) || bin === "node" || bin === "node.exe") {
+    let sawTestFlag = false;
+    let positional = 0;
+    for (let i = 1; i < tokens.length; i++) {
+      const t = tokens[i]!;
+      if (t === "--") { positional += tokens.length - i - 1; break; }
+      if (t === "--test") { sawTestFlag = true; continue; }
+      if (NODE_FLAG_WITH_VALUE.has(t)) { i++; continue; }
+      if (t.startsWith("-")) continue;
+      if (baseName(t) === "run-package-tests.mjs") return true;
+      positional++;
+    }
+    if (sawTestFlag && positional === 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Defensive W09 guard: refuses unambiguous whole-package test commands (`npm test`, `npm run test`, `run-package-tests.mjs`, bare `node --test`)
+ * that burn 10-35 minutes on full suites instead of running the named compiled test file(s). Bounded left-to-right scan, never throws.
+ */
+export function wideTestRefusal(command: string): string | undefined {
+  const whole = String(command);
+  if (whole.length === 0 || whole.length > WIDE_TEST_GUARD.scan) return undefined;
+  // Split conservatively on top-level command separators (`;`, `&&`, `||`, newline).
+  const segments: string[] = [];
+  let start = 0;
+  for (let i = 0; i < whole.length && segments.length < WIDE_TEST_GUARD.segments; i++) {
+    const ch = whole[i]!;
+    if (ch === ";" || ch === "\n" || ch === "\r") {
+      segments.push(whole.slice(start, i));
+      start = i + 1;
+    } else if ((ch === "&" || ch === "|") && whole[i + 1] === ch) {
+      segments.push(whole.slice(start, i));
+      i++;
+      start = i + 1;
+    }
+  }
+  if (segments.length < WIDE_TEST_GUARD.segments) segments.push(whole.slice(start));
+  for (const seg of segments) {
+    const stripped = stripWrappers(segmentTokens(seg));
+    if (isWideTestSegment(stripped)) return WIDE_TEST_REFUSAL;
+  }
+  return undefined;
+}

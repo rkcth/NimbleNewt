@@ -100,6 +100,10 @@ export async function walkWorkspace(
     if (info.isSymbolicLink()) {
       throw new Error(`symlink refused: ${options.subPath}`);
     }
+    const realCand = await realpath(candidate);
+    if (realCand !== realRoot && !realCand.startsWith(realRoot + sep)) {
+      throw new Error(`subPath escapes workspace root through a link: ${options.subPath}`);
+    }
     if (info.isFile()) {
       return {
         realRoot,
@@ -136,6 +140,7 @@ export async function walkWorkspace(
         continue;
       }
       if (info.isSymbolicLink()) continue;
+      if (entry.name.toLowerCase() === ".git") continue;
       if (info.isDirectory()) {
         if (ignored.has(entry.name)) continue;
         subdirs.push(fullPath);

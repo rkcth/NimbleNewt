@@ -238,3 +238,107 @@ describe("the checkout tool in a sandbox of its own (card W09b)", () => {
     for (const n of [1, 2, 3]) assert.equal(existsSync(join(checkout, `late-${n}`)), false, `background process ${n} outlived its call`);
   });
 });
+
+describe("D04b winning code-nav aids on work.checkout (search = ripgrep-paged, callers = changed-export-callers)", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "nn-co-nav-")));
+  const checkout = join(root, "checkout");
+  const outside = join(root, "outside");
+  let linked = true;
+  const dummyCtx: CheckoutRunContext = {
+    launcher: { launch: async () => { throw new Error("code-nav actions must not launch a write sandbox"); } },
+    recipe: { workdir: checkout, home: join(root, "h"), scratch: join(root, "s"), readOnly: [], env: {}, network: false } as unknown as CheckoutRunContext["recipe"],
+    limits: { wallTimeMs: 10_000 },
+    bestEffort: true,
+    node: process.execPath,
+    track: () => undefined,
+  };
+
+  before(() => {
+    mkdirSync(join(checkout, "src"), { recursive: true });
+    mkdirSync(join(checkout, "lib"), { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(checkout, ".git"), "gitdir: /elsewhere\nsecretNeedle\n");
+    writeFileSync(join(outside, "secret.ts"), "export function secretNeedle() { return 1; }\n");
+    writeFileSync(join(checkout, "src", "auth.ts"), "export function verifyToken(t: string) { return t.length > 0; }\nexport function signToken(id: string) { return id; }\n");
+    writeFileSync(join(checkout, "src", "api.ts"), "import { verifyToken, signToken } from './auth.js';\nexport function handle(t: string) { return verifyToken(t) ? signToken('ok') : ''; }\n");
+    writeFileSync(join(checkout, "lib", "extra.ts"), "// verifyToken mention in lib\nexport const flag = true;\n");
+    writeFileSync(join(checkout, "src", "app.ex"), "defmodule App do\n  def run, do: :ok\nend\n");
+    try {
+      symlinkSync(join(outside, "secret.ts"), join(checkout, "src", "link-out.ts"));
+      symlinkSync(outside, join(checkout, "dir-out"));
+    } catch { linked = false; }
+  });
+  after(() => { rmSync(root, { recursive: true, force: true }); });
+
+  test("search runs ripgrep-paged with literal query, optional subPath and paging, skipping .git and outside symlinks", async () => {
+    const all = await runCheckoutCall(dummyCtx, { action: "search", text: "verifyToken" }, new AbortController().signal);
+    assert.equal(all.ok, true, JSON.stringify(all));
+    if (!all.ok) return;
+    assert.equal(all.facts.aid, "ripgrep-paged");
+    assert.ok(Number(all.facts.totalMatches) >= 3);
+    assert.match(all.body, /src\/auth\.ts:1:/);
+    assert.match(all.body, /src\/api\.ts:2:/);
+    assert.match(all.body, /lib\/extra\.ts:1:/);
+
+    const scoped = await runCheckoutCall(dummyCtx, { action: "search", text: "verifyToken", path: "src" }, new AbortController().signal);
+    assert.equal(scoped.ok, true, JSON.stringify(scoped));
+    if (!scoped.ok) return;
+    assert.doesNotMatch(scoped.body, /lib\/extra\.ts/);
+    assert.match(scoped.body, /src\/auth\.ts/);
+
+    // Must never leak .git or outside symlink targets
+    const secret = await runCheckoutCall(dummyCtx, { action: "search", text: "secretNeedle" }, new AbortController().signal);
+    assert.equal(secret.ok, true, JSON.stringify(secret));
+    if (!secret.ok) return;
+    assert.equal(secret.facts.totalMatches, 0);
+    assert.equal(secret.body, "");
+
+    // Refuses escape paths, .git, symlinks, invalid cursor
+    const badGit = await runCheckoutCall(dummyCtx, { action: "search", text: "gitdir", path: ".git" }, new AbortController().signal);
+    assert.equal(badGit.ok, false);
+    const badRel = await runCheckoutCall(dummyCtx, { action: "search", text: "x", path: "../outside" }, new AbortController().signal);
+    assert.equal(badRel.ok, false);
+    const badCur = await runCheckoutCall(dummyCtx, { action: "search", text: "verifyToken", old: "not-a-valid-cursor" }, new AbortController().signal);
+    assert.equal(badCur.ok, false);
+    if (linked) {
+      const badLink = await runCheckoutCall(dummyCtx, { action: "search", text: "secretNeedle", path: "dir-out/secret.ts" }, new AbortController().signal);
+      assert.equal(badLink.ok, false, JSON.stringify(badLink));
+    }
+  });
+
+  test("callers runs changed-export-callers for all or filtered exports, reports unsupported languages plainly, and refuses escapes", async () => {
+    const all = await runCheckoutCall(dummyCtx, { action: "callers", path: "src/auth.ts" }, new AbortController().signal);
+    assert.equal(all.ok, true, JSON.stringify(all));
+    if (!all.ok) return;
+    assert.equal(all.facts.aid, "changed-export-callers");
+    assert.equal(all.facts.status, "ok");
+    assert.equal(all.facts.exportsChecked, 2);
+    assert.ok(Number(all.facts.totalCallers) >= 2);
+    assert.match(all.body, /export verifyToken \(src\/auth\.ts, typescript\):/);
+    assert.match(all.body, /src\/api\.ts:/);
+
+    const one = await runCheckoutCall(dummyCtx, { action: "callers", path: "src/auth.ts", text: "signToken" }, new AbortController().signal);
+    assert.equal(one.ok, true, JSON.stringify(one));
+    if (!one.ok) return;
+    assert.equal(one.facts.exportsChecked, 1);
+    assert.match(one.body, /export signToken/);
+    assert.doesNotMatch(one.body, /export verifyToken/);
+
+    const unsup = await runCheckoutCall(dummyCtx, { action: "callers", path: "src/app.ex" }, new AbortController().signal);
+    assert.equal(unsup.ok, true, JSON.stringify(unsup));
+    if (!unsup.ok) return;
+    assert.equal(unsup.facts.status, "unsupported");
+    assert.match(unsup.body, /src\/app\.ex/);
+
+    const missing = await runCheckoutCall(dummyCtx, { action: "callers", path: "src/nope.ts" }, new AbortController().signal);
+    assert.equal(missing.ok, false);
+    const badGit = await runCheckoutCall(dummyCtx, { action: "callers", path: ".git" }, new AbortController().signal);
+    assert.equal(badGit.ok, false);
+    if (linked) {
+      const badLink = await runCheckoutCall(dummyCtx, { action: "callers", path: "src/link-out.ts" }, new AbortController().signal);
+      assert.equal(badLink.ok, false);
+      const badDirLink = await runCheckoutCall(dummyCtx, { action: "callers", path: "dir-out/secret.ts" }, new AbortController().signal);
+      assert.equal(badDirLink.ok, false);
+    }
+  });
+});
