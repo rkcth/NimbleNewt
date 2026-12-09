@@ -102,7 +102,7 @@ for (const backend of backends) {
       runner: { run: async () => { throw new Error("the local runner must not run a remote host's tool"); } }, isLocalHost: () => false,
       remoteRuns: { run: (call, launch, signal, onRevoke) => c.remote.runScript(c.dispatcherPrincipal, call, launch, signal, onRevoke) },
       revocationPolicy: () => o.choice ?? "finish", revocationWatchMs: 0,
-      pauseTask: async (owner, taskId, reason, commandId) => { paused.push(taskId); return c.pauses.pause(owner, { commandId, scope: { kind: "task", id: taskId }, reason }); },
+      pauseTask: async (owner, taskId, reason, commandId) => { const res = await c.pauses.pause(owner, { commandId, scope: { kind: "task", id: taskId }, reason }); paused.push(taskId); return res; },
       runRecords: RunningCallStore.withEpoch(c.storage, c.epoch),
       ...over,
     });
@@ -255,6 +255,9 @@ for (const backend of backends) {
         }
         const revoke = r.seen.find((m) => m.kind === "revoke");
         assert.deepEqual([revoke?.kind === "revoke" && revoke.name, revoke?.kind === "revoke" && revoke.version, revoke?.kind === "revoke" && revoke.choice], [name, "1.0.0", choice], "the message carries the choice recorded on the revocation");
+        if (choice === "pause") {
+          await until(async () => (await c.pauses.guard(r.taskId)).blockedBy.some((b) => b.kind === "task" && b.id === r.taskId), "the task pause to commit");
+        }
         assert.deepEqual(r.paused, choice === "pause" ? [r.taskId] : []);
         if (choice === "pause") assert.ok((await c.pauses.guard(r.taskId)).blockedBy.some((b) => b.kind === "task" && b.id === r.taskId));
         await until(async () => (await r.svc.runningEverywhere(name, "1.0.0")).total === 0, "the running-call record to be removed");

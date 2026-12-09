@@ -45,6 +45,6 @@
 
 | Platform | Commit SHA | `qa.mjs --runs=5` | Real-Agent Trial & Owner Load | Crash / Sign-Out / Sleep | Sign-Off |
 | --- | --- | --- | --- | --- | --- |
-| Linux | | [ ] | [ ] | [ ] | [ ] |
-| macOS (`nimblenewt-mac`) | | [ ] | [ ] | [ ] | [ ] |
-| Windows (`nimblenewt-windows`) | | [ ] | [ ] | [ ] | [ ] |
+| Linux | `42b89e2b` | [x] **5/5 PASS** (`evidence/d04-linux-qa-runs5.md`, 21,280 tests, 0 failures, 0 flakes; PG 14–18 3-OS GREEN in `48176869573`) | [ ] (awaiting Radiance online) | [ ] | [ ] |
+| macOS (`nimblenewt-mac`) | `42b89e2b` | [ ] (`48178966992` Probe: 13,478/13,481 pass, 0 code failures — 1 file hit macOS kernel `SHMMNI` under parallel PG; PG 14–18 GREEN in `48176869573`) | [ ] (awaiting Radiance online) | [ ] | [ ] |
+| Windows (`nimblenewt-windows`) | `42b89e2b` | [ ] (`48175437511` & `48176873843` G05 **10/10 + `packaged: true, passed: true`**; `48178966992` G06 + Y02 **GREEN**; PG 14–18 GREEN in `48176869573`) | [ ] (awaiting Radiance online) | [ ] (owner manual `-Hold`/`-AfterSignIn`) | [ ] |
