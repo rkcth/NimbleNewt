@@ -1,6 +1,6 @@
 # D03: Release Readiness Manifest & Publication Decision
 
-> Status: **356 / 367 cards implemented (`6d10f742` Wave 1, Exhaustive CI `47888430087` 23/23 GREEN, real Windows 11 Pro `47888425551`/`47889447624` + real macOS `47878563709`).** Ready for owner decision on **`W09`** release-blocker evidence (`evidence/w09-radiance-omni-qwen4-results.md`) and final `D03`/`D04`/`D05` sign-off.
+> Status: **356 / 367 cards implemented (`c4024c82`, Exhaustive CI `48196742812` 23/23 GREEN, Quick CI `48196744718` 6/6 GREEN, PG 14–18 3-OS `48176869573` GREEN, real Windows 11 Pro `48175437511`/`48176873843` 10/10 + `packaged: true, passed: true`, Linux `D04` `qa.mjs --runs=5` + live trial + crash recovery PASS).** `W09` remains `planned` as a strict release blocker pending retrained model re-run (`evidence/w09-radiance-omni-qwen4-results.md`), followed by Wave 2 (`X04`–`X08`) and final `D03`/`D04`/`D05` owner sign-off.
 
 ## 1. Release Manifest Guarantees
 
@@ -41,7 +41,7 @@
 - **Windows unattended operation:** Windows agent work runs only while the owner is signed in (non-elevated); unattended Windows service execution is out of scope for v1 by owner decision.
 - **macOS/Windows OS-native resource limits (`A08c`):** Deferred to post-v1; Linux cgroup/rlimit enforcement (`A08b`) is active in v1.
 - **Controller automatic failover:** No NimbleNewt-managed automatic controller failover in v1 (`K05`); promotion is an explicit, fenced, owner-authenticated action on the independent recovery endpoint.
-- **`W09` local-model single-run reliability (`qwen4-35b-a3b-iq4r-v4`):** Across 21 completed non-outage Variant D runs (`evidence/w09-radiance-omni-qwen4-results.md`), **8/9 distinct tasks achieved `verified-finish`** (`S 3/3`, `M 3/3`, `L 2/3`) and **9/9 passed 100% of hidden acceptance tests** with **0 silent/unclassified non-finishes**, but aggregate single-run false-done rate was `3/21 (14.3% > 5%)` and `c07m` (L) requires owner acceptance or further worker-guard iteration before `W09` flips.
+- **`W09` local-model single-run reliability (`qwen4-35b-a3b-iq4r-v4`):** Across the clean 9-task Variant D batch on `c4024c82` (`evidence/w09-radiance-omni-qwen4-results.md`), **6/9 tasks passed 100% of hidden acceptance tests** with **0/9 silent/unclassified non-finishes** and **92.1%–93.6% KV-cache read rates**, but strict single-run gates failed (`S 2/3`, `M 1/3`, `L 0/3`, `false done 2/9 = 22.2% > 5%`). Per Decision 1B, `W09` stays `planned` as a strict release blocker until the retrained model clears all numeric gates in a clean 9-task batch.
 
 ## 5. Gate-to-Evidence Map
 
@@ -50,7 +50,8 @@
 | `A03b` / `G05` | `docs/nimblenewt/implementation-plan/evidence/g05-win32-818a31b8.json` (`10/10`, `packaged: true, passed: true`), `g05-win32-real-hardware.json`, Exhaustive CI `G05 containment` (Linux/macOS/Windows) |
 | `G06` | `docs/nimblenewt/implementation-plan/evidence/g06-win32-real-hardware.json`, `own-hardware.yml` Windows evidence |
 | `Y02` / `Y03` | `scripts/y02-checkpoint.mjs`, `docs/nimblenewt/signoff/y02-checklist.md`, `y03-checklist.md` |
-| `W09` | `docs/nimblenewt/implementation-plan/evidence/w09-radiance-omni-qwen4-results.md` (and prior `w09-radiance-2.4-results.md`) |
+| `W09` | `docs/nimblenewt/implementation-plan/evidence/w09-radiance-omni-qwen4-results.md` (`c4024c82` clean 9-task batch + baseline runs; release blocker per Decision 1B) |
+| `D04` (Linux) | `docs/nimblenewt/implementation-plan/evidence/d04-linux-qa-runs5.md` (5/5 PASS), `evidence/d04-linux-live-trial.md` (K02 `SIGKILL` recovery + live Radiance chat + `owner-load` avg `2 <= 3`/day + clean uninstall) |
 | `X01`–`X10` | `x01-evidence.md`, `x02-evidence.md`, `x03-evidence.md`, `x04-evidence.md`, `x05-evidence.md`, `x06-evidence.md`, `x07-evidence.md`, `x08-evidence.md`, `x10` campaign suite |
 | `D01` | `docs/nimblenewt/user-guide.md`, `getting-started.md`, `compatibility-and-support.md`, `standby-recovery.md` (`d01-user-guide.test.ts`) |
 

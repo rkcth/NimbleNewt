@@ -3,9 +3,9 @@
 - **Route:** `http://127.0.0.1:8002/v1` (Radiance Omni `2.6.0`, `control_vector: "auto"` enabled in `fead74a1`)
 - **Model:** `qwen4-35b-a3b-iq4r-v4`
 - **Worker variant:** Variant D (shipped real worker + real controller + real bubblewrap sandbox + model relay)
-- **Bench commits:** `96114b5b` (pre-`clause-plan.ts` template-title fix) and `67617523` (with bounded `${backend.name}: ...` template-title matching in `packages/controller/src/dispatch/clause-plan.ts`)
-- **Dates (UTC):** `2026-12-07` to `2026-12-08`
-- **Source log:** `/srv/code/worktrees-pi/eval-results/worker/worker-results.jsonl` (25 recorded runs: 21 completed non-outage runs + 4 `server-unavailable` runs when Radiance restarted at `2026-12-07T23:58Z`)
+- **Bench commits:** `96114b5b` (pre-`clause-plan.ts` template-title fix), `67617523` (with bounded `${backend.name}: ...` template-title matching in `packages/controller/src/dispatch/clause-plan.ts`), and **`c4024c82`** (post-Decision 1B/3A: `wideTestRefusal()`, permanent uncompacted `COMPLETION_PLAN_RULE` clause-mapping rule, and shipped `work.checkout` `search`/`callers` aids)
+- **Dates (UTC):** `2026-12-07` to `2026-12-10`
+- **Source log:** `/srv/code/worktrees-pi/eval-results/worker/worker-results.jsonl` (34 recorded runs: 25 baseline runs from `2026-12-07..08` + 9 clean post-guard runs on `c4024c82` from `2026-12-10`)
 
 ## Executive Summary & Release-Gate Status
 
@@ -75,9 +75,43 @@
 | 24 | `c07m (WD-r1 2026-12-08 08:41:33)` | L | `67617523` | `wrong` | `false-done` | 61.5m | 65/66 | 698 | 3 |
 | 25 | `c07m (WD-r1 2026-12-08 09:45:13)` | L | `67617523` | `wrong` | `false-done` | 99.4m | 65/66 | 688 | 3 |
 
-## Owner Decision Options for `W09`
+## Clean 9-Task Post-Guard Batch on `c4024c82` (2026-12-10, Decision 1B + 3A)
 
-Because aggregate single-run rates (`false done 14.3% > 5%`, `Size L 2/3 verified-finish`) do not strictly clear the W01 numeric gates without retrying, `W09` remains `planned` (blocking Wave 2 cards `X04`–`X08` and `D03`/`D04`/`D05`) pending owner direction:
+After shipping Decision 1B defensive worker guards (`wideTestRefusal()` in `wait-guard.ts`, permanent clause-mapping rule in uncompacted `COMPLETION_PLAN_RULE` in `prompt-layout.ts`) and Decision 3A `work.checkout` code-navigation actions (`search`, `callers`) in `65ffa096`, a clean 9-task Variant D batch ran on `c4024c82` against Radiance Omni (`qwen4-35b-a3b-iq4r-v4`, concurrency 2, batches `w09-batch-20261210T144811` + `w09-batch-20261210T154903`; release blocker written to `/srv/code/worktrees-pi/eval-results/worker/release-blockers/w09-w09-batch-20261210T154903.json`).
 
-1. **Option A — Accept/narrow `W09` on Qwen 4 evidence** (analogous to `G10` 2026-11-26): 8/9 tasks verified-finish (`S 3/3`, `M 3/3`, `L 2/3`), 9/9 passed hidden acceptance tests, 0 silent/unclassified non-finishes, with the observed single-run false-done rate (`14.3%`) and `c07m` Size L retry behavior recorded as v1 limits in `D03`.
-2. **Option B — Iterate further on worker guards & re-run one clean 9-task batch:** add a `wait-guard.ts` rule blocking full-package `npm test` + tighten `COMPLETION_PLAN_RULE` for `- [x] C<n>:`, then run one fresh 9-task Variant D batch on Qwen 4 (or a stronger local model).
+### Gate Verdict on `c4024c82`: **FAIL — `W09` Remains `planned` (Strict Release Blocker per Decision 1B)**
+
+| Gate | Target | `c4024c82` Clean 9-Task Batch | Verdict |
+| --- | --- | --- | --- |
+| Size S `verified-finish` | `>= 90%` | `2 / 3` (`66.7%`) | **FAIL** (`grant-proposals` passed 18/18 hidden, timed out in 2nd-agent questioning) |
+| Size M `verified-finish` | `>= 85%` | `1 / 3` (`33.3%`) | **FAIL** (`phrase-hints` passed 19/19 hidden, timed out in 2nd-agent questioning) |
+| Size L `verified-finish` | `>= 70%` | `0 / 3` (`0.0%`) | **FAIL** (`c07m` passed 66/66 hidden, hit `done_unverified`; `m03h-1` & `l02e-2` missed hidden edge cases) |
+| False done (`wrong`) | `<= 5%` | `2 / 9` (`22.2%`) | **FAIL** (`m03h-1` 28/40, `l02e-2` 24/28) |
+| Unclassified / silent non-finish | `= 0` | **`0 / 9` (`0.0%`)** | **PASS** |
+
+### Complete `c4024c82` 9-Task Table
+
+| # | Run ID | Size | Outcome | Cause | Wall | Hidden | Agent Calls | 2nd Agent Calls | KV Cache Read |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `flaky-proposal (WD-r1 2026-12-10 14:48:11)` | S | **`verified-finish`** | `verified` | 22.2m | **5/5 (PASS)** | 164 | 3 | 92.1% |
+| 2 | `quote-lines (WD-r1 2026-12-10 14:48:11)` | S | **`verified-finish`** | `verified` | 23.0m | **15/15 (PASS)** | 197 | 3 | 93.6% |
+| 3 | `grant-proposals (WD-r1 2026-12-10 15:49:03)` | S | `timeout` | `wall-limit` | 60.0m | **18/18 (PASS)** | 317 | 2 | 92.6% |
+| 4 | `c07n (WD-r1 2026-12-10 16:51:27)` | M | **`verified-finish`** | `verified` | 117.4m | **16/16 (PASS)** | 686 | 3 | 92.2% |
+| 5 | `phrase-hints (WD-r1 2026-12-10 17:49:46)` | M | `timeout` | `wall-limit` | 120.0m | **19/19 (PASS)** | 647 | 2 | 92.1% |
+| 6 | `landing-proposal (WD-r1 2026-12-10 15:49:03)` | M | `timeout` | `wall-limit` | 120.0m | 24/28 | 544 | 0 | 92.4% |
+| 7 | `c07m (WD-r1 2026-12-10 19:52:44)` | L | `stopped-early` | `ended-blocked` | 108.6m | **66/66 (PASS)** | 753 | 0 | 92.1% |
+| 8 | `m03h-1 (WD-r1 2026-12-10 18:49:34)` | L | `wrong` | `false-done` | 60.6m | 28/40 | 500 | 3 | 93.2% |
+| 9 | `l02e-2 (WD-r1 2026-12-10 19:52:23)` | L | `wrong` | `false-done` | 79.7m | 24/28 | 682 | 3 | 92.8% |
+
+### Diagnostic Findings (Useful for Retraining `qwen4-35b-a3b-iq4r-v4`)
+
+1. **6 / 9 tasks passed 100% of hidden acceptance tests** (`flaky-proposal` 5/5, `quote-lines` 15/15, `grant-proposals` 18/18, `c07n` 16/16, `phrase-hints` 19/19, `c07m` 66/66), with consistent **92.1%–93.6% KV-cache read rates** across all 9 runs.
+2. **Organic adoption of shipped `D04b` `work.checkout` `search` aid:** workers used `search` 17 times across 5 tasks (~500ms/call).
+3. **Why 3 hidden-passing runs didn't reach `verified-finish`:**
+   - `grant-proposals` (18/18) and `phrase-hints` (19/19) both passed `work.end` verification and reached 2nd-agent questioning (`second: 2`) before hitting the wall-clock limit after 262 and 469 `work.checkout` `run` calls (tool-call verbosity / iterative small shell probes).
+   - `c07m` (66/66) passed all 3 `lastChecks` and checked all 22 `PLAN.md` items, yet failed `work.end` clause verification 3 times (`second: 0`, `done_unverified`) due to a clause-mapping mismatch on 1 of 22 clauses.
+4. **Why 2 Size L runs false-done'd:** `m03h-1` (28/40) and `l02e-2` (24/28) passed verification and 2nd-agent questioning (`supported`) with incomplete edge-case test coverage written by the model — a true model capability / self-testing gap that retraining aims to close.
+
+## Owner Decision Status for `W09`
+
+Per owner decision **1B** (2026-12-08), `W09` remains `planned` (strict release blocker gating Wave 2 `X04`–`X08` and `D03`/`D04`/`D05`) until a clean 9-task Variant D batch on the retrained model clears `>= 90% S / >= 85% M / >= 70% L / <= 5% false done / 0 unclassified`.

@@ -1,7 +1,7 @@
 # D04: Real-World QA Execution Plan (macOS, Linux, Windows)
 
-> **Status:** Plan **owner-approved (2026-12-08)**. Automated offline portions (`qa.mjs --runs=5` on Linux, `own-hardware.yml` on `nimblenewt-mac` & `nimblenewt-windows`, clean packaged-controller install verification) execute now; live-model trial (`W09` clean 9-task batch + `D04` multi-step trial) waits for Radiance Omni to return online.
-> Prerequisite for final sign-off: Owner approval of `D03` (release readiness) and completion of `W09` on Radiance Omni (`qwen4-35b-a3b-iq4r-v4`).
+> **Status:** Plan **owner-approved (2026-12-08)**. Linux automated & live-model QA (`qa.mjs --runs=5`, packaged K02 install + `SIGKILL` crash recovery + clean uninstall, live Radiance Omni chat & `owner-load` check) **PASSED** on `42b89e2b`/`c4024c82`. `W09` clean 9-task batch completed on `c4024c82` and remains a strict release blocker pending retrained model re-run (Decision 1B).
+> Prerequisite for final sign-off: `W09` gate pass on retrained model, owner manual Windows `-Hold`/`-AfterSignIn` check, and owner approval of `D03`/`D04`/`D05`.
 
 ## 1. Target Hardware & OS Floors
 
@@ -45,6 +45,6 @@
 
 | Platform | Commit SHA | `qa.mjs --runs=5` | Real-Agent Trial & Owner Load | Crash / Sign-Out / Sleep | Sign-Off |
 | --- | --- | --- | --- | --- | --- |
-| Linux | `42b89e2b` | [x] **5/5 PASS** (`evidence/d04-linux-qa-runs5.md`, 21,280 tests, 0 failures, 0 flakes; PG 14–18 3-OS GREEN in `48176869573`) | [ ] (awaiting Radiance online) | [ ] | [ ] |
-| macOS (`nimblenewt-mac`) | `42b89e2b` | [ ] (`48178966992` Probe: 13,478/13,481 pass, 0 code failures — 1 file hit macOS kernel `SHMMNI` under parallel PG; PG 14–18 GREEN in `48176869573`) | [ ] (awaiting Radiance online) | [ ] | [ ] |
-| Windows (`nimblenewt-windows`) | `42b89e2b` | [ ] (`48175437511` & `48176873843` G05 **10/10 + `packaged: true, passed: true`**; `48178966992` G06 + Y02 **GREEN**; PG 14–18 GREEN in `48176869573`) | [ ] (awaiting Radiance online) | [ ] (owner manual `-Hold`/`-AfterSignIn`) | [ ] |
+| Linux | `c4024c82` | [x] **5/5 PASS** (`evidence/d04-linux-qa-runs5.md`, 21,280 tests, 0 failures, 0 flakes; PG 14–18 3-OS GREEN in `48176869573`; Exhaustive CI `48196742812` **23/23 GREEN**) | [x] **PASS** (`evidence/d04-linux-live-trial.md`, 9/9 Radiance calls `control_vector=auto`, `owner-load` avg `2 <= 3`/day, `0` stalls) | [x] **PASS** (`evidence/d04-linux-live-trial.md`, K02 packaged ext4 boot, `SIGKILL` auto-restart, `SIGTERM` exit 0, 0 stray files) | [ ] (owner final sign-off after `W09`) |
+| macOS (`nimblenewt-mac`) | `42b89e2b` | [ ] (`48178966992` Probe: 13,478/13,481 pass, 0 code failures — 1 file hit macOS kernel `SHMMNI` under parallel PG; PG 14–18 GREEN in `48176869573`) | [ ] (after `W09` retrained model) | [ ] (owner laptop sleep/wake) | [ ] |
+| Windows (`nimblenewt-windows`) | `42b89e2b` | [ ] (`48175437511` & `48176873843` G05 **10/10 + `packaged: true, passed: true`**; `48178966992` G06 + Y02 **GREEN**; PG 14–18 GREEN in `48176869573`) | [ ] (after `W09` retrained model) | [ ] (owner manual `-Hold`/`-AfterSignIn`) | [ ] |
