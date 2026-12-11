@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { RADIANCE_PROJECT_HEADER, RADIANCE_PROJECT_HEADER_LOWER, applyRadianceMountToBody, normalizeRadianceMount, radianceMountFromEnv, sanitizeRadianceProject, type RadianceRingMount } from "@nimblenewt/contracts";
 import { redactText } from "../security/redact.js";
 import type { PiCachePolicy } from "../inference-cache/index.js";
 import type { RouteBudget } from "../routing/policy.js";
@@ -22,6 +23,8 @@ export interface ModelEndpoint {
   readonly headers?: () => Promise<Readonly<Record<string, string>>> | Readonly<Record<string, string>>;
   /** What the endpoint is (`vllm`, `radiance`, `llama-cpp`, `openai`, ...: the inference-cache kinds, C06). It names the request fields of a route's length and reasoning budget (card W07); without it they are not sent on `chat/completions`. */
   readonly kind?: string;
+  /** Optional Radiance Omni Ring mount configuration (`npacks`, `npack`, `project`, `extraBody`) applied only when `kind === "radiance"`. */
+  readonly radianceMount?: RadianceRingMount;
 }
 
 export interface ModelRelayOptions {
@@ -34,6 +37,8 @@ export interface ModelRelayOptions {
   readonly maxBodyBytes?: number;
   /** Told when a call fails (redacted); the process gets the same text as the failure of its call. */
   readonly onError?: (route: string, message: string) => void;
+  /** Optional default Radiance Omni Ring mount configuration applied only to `kind === "radiance"` endpoints. */
+  readonly radianceMount?: RadianceRingMount;
 }
 
 /**
@@ -178,15 +183,29 @@ export class ModelRelay {
             try { attempt.onBudget?.(applied); } catch { /* the call is not affected */ }
           }
         }
-        if (resolvedKind === "radiance" && rest === "chat/completions" && body !== undefined) {
-          // Radiance endpoints default to `"control_vector": "auto"` unless the caller already specified a value.
-          try {
-            const json = JSON.parse(Buffer.from(body).toString("utf8")) as unknown;
-            if (json !== null && typeof json === "object" && !Array.isArray(json) && (json as Record<string, unknown>)["control_vector"] === undefined) {
-              (json as Record<string, unknown>)["control_vector"] = "auto";
-              body = Buffer.from(JSON.stringify(json), "utf8");
+        if (resolvedKind === "radiance") {
+          // Forward sanitized X-Radiance-Project header from the worker only on Radiance endpoints (zero bleed to other backends).
+          for (const [name, value] of request.headers) {
+            if (name.toLowerCase() === RADIANCE_PROJECT_HEADER_LOWER) {
+              const safe = sanitizeRadianceProject(value);
+              if (safe !== undefined && !headers.has(RADIANCE_PROJECT_HEADER)) headers.set(RADIANCE_PROJECT_HEADER, safe);
             }
-          } catch { /* non-JSON body sent unchanged */ }
+          }
+          const mount = normalizeRadianceMount(endpoint!.radianceMount ?? this.#options.radianceMount ?? radianceMountFromEnv());
+          if (mount?.project !== undefined && !headers.has(RADIANCE_PROJECT_HEADER)) headers.set(RADIANCE_PROJECT_HEADER, mount.project);
+          if (rest === "chat/completions" && body !== undefined) {
+            // Radiance endpoints default to `"control_vector": "auto"` unless the caller already specified a value, and optionally mount configured Rings.
+            try {
+              const json = JSON.parse(Buffer.from(body).toString("utf8")) as unknown;
+              if (json !== null && typeof json === "object" && !Array.isArray(json)) {
+                const obj = json as Record<string, unknown>;
+                let mutated = false;
+                if (obj["control_vector"] === undefined) { obj["control_vector"] = "auto"; mutated = true; }
+                if (applyRadianceMountToBody(obj, mount)) mutated = true;
+                if (mutated) body = Buffer.from(JSON.stringify(obj), "utf8");
+              }
+            } catch { /* non-JSON body sent unchanged */ }
+          }
         }
         if (body !== undefined && cache?.payload !== undefined && /json/i.test(headers.get("content-type") ?? "")) {
           // The backend's cache settings go into the body here, as they did when Pi made the call itself. A body that is not a JSON object is sent as it is.

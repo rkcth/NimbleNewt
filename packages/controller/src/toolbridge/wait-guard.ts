@@ -181,3 +181,44 @@ export function wideTestRefusal(command: string): string | undefined {
   }
   return undefined;
 }
+
+export const SHELL_PROBE_HINT = "[hint: prefer nimblenewt__work-checkout {action:\"search\"}, {action:\"read\"}, or {action:\"callers\"} instead of repeated shell grep/sed run calls.]";
+export const SHELL_PROBE_STREAK_THRESHOLD = 3;
+
+const SHELL_PROBE_BINS = new Set(["grep", "rg", "egrep", "fgrep", "sed", "head", "tail", "cat", "nl", "awk", "wc"]);
+
+/**
+ * Whether a `work.checkout` `run` command is a shell read/search probe (`grep`/`rg`/`sed`/`head`/`tail`/`cat`/`nl`/`awk`/`wc`,
+ * optionally preceded by `cd <dir> &&`). Conservative: commands that invoke builds, tests, git, or file mutations return false.
+ */
+export function isShellReadOrSearchProbe(command: string): boolean {
+  const whole = String(command);
+  if (whole.length === 0 || whole.length > WIDE_TEST_GUARD.scan) return false;
+  // Reject file redirections/mutations like `sed -i` or `>` writes.
+  if (/(?:^|\s)sed\s+[^\n;|&]*-i\b/.test(whole)) return false;
+  if (/(?<![0-9&])>(?!&)/.test(whole)) return false;
+  const segments: string[] = [];
+  let start = 0;
+  for (let i = 0; i < whole.length && segments.length < WIDE_TEST_GUARD.segments; i++) {
+    const ch = whole[i]!;
+    if (ch === ";" || ch === "\n" || ch === "\r") {
+      segments.push(whole.slice(start, i));
+      start = i + 1;
+    } else if ((ch === "&" || ch === "|") && whole[i + 1] === ch) {
+      segments.push(whole.slice(start, i));
+      i++;
+      start = i + 1;
+    }
+  }
+  if (segments.length < WIDE_TEST_GUARD.segments) segments.push(whole.slice(start));
+  let sawProbe = false;
+  for (const seg of segments) {
+    const stripped = stripWrappers(segmentTokens(seg));
+    if (stripped.length === 0) continue;
+    const bin = baseName(stripped[0]!);
+    if (bin === "cd" || bin === "echo" || bin === "printf" || bin === "true") continue;
+    if (SHELL_PROBE_BINS.has(bin)) { sawProbe = true; continue; }
+    return false;
+  }
+  return sawProbe;
+}

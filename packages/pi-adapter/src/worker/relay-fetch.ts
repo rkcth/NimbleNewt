@@ -1,4 +1,4 @@
-import { safeText, type FromChild, type HeaderList, type ToChild } from "@nimblenewt/contracts";
+import { RADIANCE_PROJECT_HEADER, applyRadianceMountToBody, normalizeRadianceMount, safeText, type FromChild, type HeaderList, type RadianceRingMount, type ToChild } from "@nimblenewt/contracts";
 
 /**
  * The `fetch` of the worker process (card H12b). The sandbox has no network, so every model call is sent over the channel to the host's relay, which makes it (with the provider's credential, which this process never sees) and sends the reply back in pieces.
@@ -55,8 +55,14 @@ export function withReplyFloor(body: Buffer, floor: number, window?: number): Bu
 const abortError = (): Error => { const e = new Error("The operation was aborted"); e.name = "AbortError"; return e; };
 const BODYLESS = new Set([101, 204, 205, 304]);
 
-export function relayFetch(relayBase: string, send: (message: FromChild) => void): RelayFetch {
+export interface RelayFetchOptions {
+  /** Optional Radiance Omni Ring mount fields (`npacks`, `npack`, `extraBody`) and `X-Radiance-Project` header attached to `POST .../chat/completions` calls. */
+  readonly radianceMount?: RadianceRingMount;
+}
+
+export function relayFetch(relayBase: string, send: (message: FromChild) => void, options?: RelayFetchOptions): RelayFetch {
   const base = relayBase.replace(/\/+$/, "");
+  const mount = normalizeRadianceMount(options?.radianceMount);
   const pending = new Map<number, Pending>();
   let next = 0;
   let refusing: string | undefined;
@@ -80,6 +86,17 @@ export function relayFetch(relayBase: string, send: (message: FromChild) => void
     else if (ArrayBuffer.isView(raw)) body = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
     else throw new TypeError("fetch failed: the request body must be text or bytes");
     if (replyFloor !== undefined && method === "POST" && body !== undefined && body.length > 0) body = withReplyFloor(body, replyFloor, replyWindow);
+    if (mount !== undefined && method === "POST" && url.endsWith("/chat/completions")) {
+      if (mount.project !== undefined && !headers.has(RADIANCE_PROJECT_HEADER)) headers.set(RADIANCE_PROJECT_HEADER, mount.project);
+      if (body !== undefined && body.length > 0) {
+        try {
+          const json = JSON.parse(body.toString("utf8")) as unknown;
+          if (json !== null && typeof json === "object" && !Array.isArray(json) && applyRadianceMountToBody(json as Record<string, unknown>, mount)) {
+            body = Buffer.from(JSON.stringify(json), "utf8");
+          }
+        } catch { /* non-JSON body sent unchanged */ }
+      }
+    }
     const id = ++next;
     const list: HeaderList = [...headers.entries()].map(([k, v]) => [k, v] as const);
     return await new Promise<Response>((resolve, reject) => {

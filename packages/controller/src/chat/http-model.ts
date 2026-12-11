@@ -1,3 +1,4 @@
+import { RADIANCE_PROJECT_HEADER, applyRadianceMountToBody, normalizeRadianceMount, radianceMountFromEnv } from "@nimblenewt/contracts";
 import { applyRouteBudget } from "../dispatch/route-budget.js";
 import { classifyProviderFailure } from "../routing/fallback.js";
 import { redactText } from "../security/redact.js";
@@ -71,9 +72,14 @@ export class HttpModelCall implements ModelCall {
     const ceiling = limits === undefined ? replyTokens : Math.max(replyTokens, limits.ceilingTokens ?? replyTokens);
     let reasoning = limits?.reasoningTokens !== undefined;
     const effectiveKind = endpoint.kind ?? limits?.kind;
+    const radianceMount = effectiveKind === "radiance" ? normalizeRadianceMount(endpoint.radianceMount ?? radianceMountFromEnv()) : undefined;
+    if (radianceMount?.project !== undefined && !headers.has(RADIANCE_PROJECT_HEADER)) headers.set(RADIANCE_PROJECT_HEADER, radianceMount.project);
     for (let tries = 0; ; tries++) {
       const body: Record<string, unknown> = { model, temperature: 0, stream: false, max_tokens: replyTokens, messages: [{ role: "system", content: request.system }, { role: "user", content: request.user }] };
-      if (effectiveKind === "radiance") body["control_vector"] = "auto";
+      if (effectiveKind === "radiance") {
+        body["control_vector"] = "auto";
+        applyRadianceMountToBody(body, radianceMount);
+      }
       const added = reasoning ? applyRouteBudget(body, "chat/completions", limits!.kind, { reasoningTokens: limits!.reasoningTokens! }).added : undefined;
       let response: Response;
       try {

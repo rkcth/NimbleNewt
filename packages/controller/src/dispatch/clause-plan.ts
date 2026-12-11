@@ -120,7 +120,7 @@ function titleMatchesQuotes(title: string, quotes: ReadonlySet<string>): boolean
   return false;
 }
 
-type Verdict = { kind: "ok" } | { kind: "missing" } | { kind: "unticked" } | { kind: "no-file" } | { kind: "no-name"; file: string; titles: readonly string[] };
+type Verdict = { kind: "ok" } | { kind: "missing" } | { kind: "unticked" } | { kind: "no-file" } | { kind: "no-name"; file: string; titles: readonly string[]; subtestMatch: boolean };
 
 function judgeClause(steps: readonly Step[] | undefined, files: ChangedTestsReport["files"]): Verdict {
   if (steps === undefined || steps.length === 0) return { kind: "missing" };
@@ -130,7 +130,9 @@ function judgeClause(steps: readonly Step[] | undefined, files: ChangedTestsRepo
     const named = files.filter((f) => step.text.includes(f.path)).slice(0, CLAUSE_PLAN_LIMITS.filesPerStep);
     if (named.length === 0) { if (best.kind === "unticked") best = { kind: "no-file" }; continue; }
     for (const f of named) if (f.titles.some((t) => titleMatchesQuotes(t, step.quotes))) return { kind: "ok" };
-    best = { kind: "no-name", file: named[0]!.path, titles: named[0]!.titles };
+    const subtestFile = named.find((f) => f.subtestTitles !== undefined && f.subtestTitles.some((t) => titleMatchesQuotes(t, step.quotes)));
+    if (subtestFile !== undefined) best = { kind: "no-name", file: subtestFile.path, titles: subtestFile.titles, subtestMatch: true };
+    else if (best.kind !== "no-name" || !best.subtestMatch) best = { kind: "no-name", file: named[0]!.path, titles: named[0]!.titles, subtestMatch: false };
   }
   return best;
 }
@@ -146,21 +148,33 @@ export function clausePlanProblem(criteria: readonly string[], report: ChangedTe
   if (report.files.length === 0) return clip(`The contract has ${criteria.length} clause(s) (C1 to C${criteria.length}) and your change adds or changes no test file, so no clause could be matched to a test. ${form}`);
   const steps = stepsOf(report.plan.text);
   const problems: string[] = [];
+  const failingIds: string[] = [];
   let failing = 0;
   for (const [i, criterion] of criteria.entries()) {
     const v = judgeClause(steps.get(i + 1), report.files);
     if (v.kind === "ok") continue;
     failing++;
+    failingIds.push(`C${i + 1}`);
     if (problems.length >= CLAUSE_PLAN_LIMITS.shown) continue;
     const c = `C${i + 1} (${quoted(criterion, CLAUSE_PLAN_LIMITS.criterion)})`;
     if (v.kind === "missing") problems.push(`${c} has no step`);
     else if (v.kind === "unticked") problems.push(`${c}: its step is not ticked`);
     else if (v.kind === "no-file") problems.push(`${c}: its step names no test file of your change (they are ${report.files.slice(0, 4).map((f) => quoted(f.path, 120)).join(", ")}${report.files.length > 4 ? ` and ${report.files.length - 4} more` : ""})`);
-    else problems.push(`${c}: its step names ${quoted(v.file, 120)} but none of its tests by name in quotes${v.titles.length === 0 ? " (no test name was found in that file; a skipped or todo test does not count)" : ` (it declares ${v.titles.slice(0, 3).map((t) => quoted(t, 80)).join(", ")}${v.titles.length > 3 ? ` and ${v.titles.length - 3} more` : ""})`}`);
+    else {
+      const declared = v.titles.length === 0
+        ? " (no test name was found in that file; a skipped or todo test does not count)"
+        : ` (it declares ${v.titles.slice(0, 3).map((t) => quoted(t, 80)).join(", ")}${v.titles.length > 3 ? ` and ${v.titles.length - 3} more` : ""})`;
+      problems.push(v.subtestMatch
+        ? `${c}: its step names ${quoted(v.file, 120)} and quotes a nested t.test(...) subtest, which does not count — quote a top-level test(...)/it(...)/describe(...)/suite(...) title${declared}`
+        : `${c}: its step names ${quoted(v.file, 120)} but none of its tests by name in quotes${declared}`);
+    }
   }
   if (failing === 0) return undefined;
-  // Whole problems are dropped (and counted) until the line fits, so a cut never falls inside one; the cut below is the last resort for a single long one.
-  const line = (shown: readonly string[]): string => `PLAN.md does not map ${failing} of the contract's ${criteria.length} clause(s) to a test of your change: ${shown.join("; ")}${failing > shown.length ? `; and ${failing - shown.length} more` : ""}. ${form}`;
+  // Whole problems are dropped (and counted) until the line fits, while always preserving the full compact list of unmatched clause IDs when >shown clauses fail so large contracts never hide failing IDs.
+  const line = (shown: readonly string[]): string => {
+    const more = failing > shown.length ? `; and ${failing - shown.length} more. Unmatched clauses (${failing}): ${failingIds.join(", ")}` : "";
+    return `PLAN.md does not map ${failing} of the contract's ${criteria.length} clause(s) to a test of your change: ${shown.join("; ")}${more}. ${form}`;
+  };
   while (problems.length > 1 && line(problems).length > CLAUSE_PLAN_LIMITS.message) problems.pop();
   return clip(line(problems));
 }
@@ -193,7 +207,13 @@ export function changedTestsOf(value: unknown): ChangedTestsReport | undefined {
     if (o["built"] !== null && (typeof o["built"] !== "string" || o["built"] === "" || o["built"].length > L.path)) return undefined;
     const titles = o["titles"];
     if (!Array.isArray(titles) || titles.length > L.titles || titles.some((t) => typeof t !== "string" || t.length > L.title)) return undefined;
-    out.push({ path: o["path"], built: o["built"] as string | null, titles: [...(titles as string[])] });
+    const rawSub = o["subtestTitles"];
+    let subtestTitles: string[] | undefined;
+    if (rawSub !== undefined) {
+      if (!Array.isArray(rawSub) || rawSub.length > L.titles || rawSub.some((t) => typeof t !== "string" || t.length > L.title)) return undefined;
+      subtestTitles = [...(rawSub as string[])];
+    }
+    out.push({ path: o["path"], built: o["built"] as string | null, titles: [...(titles as string[])], ...(subtestTitles !== undefined ? { subtestTitles } : {}) });
   }
   const plan = v["plan"];
   if (plan === null || typeof plan !== "object" || Array.isArray(plan)) return undefined;

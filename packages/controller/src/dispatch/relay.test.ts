@@ -366,3 +366,29 @@ test("radiance endpoints default control_vector to auto on chat/completions with
   await attempt.relay(req("http://relay.invalid/m0/chat/completions", { body: Buffer.from(JSON.stringify({ model: "qwen", messages: [], control_vector: "off" })) }));
   assert.equal(sentBodies[1]!["control_vector"], "off");
 });
+
+test("radiance endpoints mount optional Ring fields (npacks, npack, X-Radiance-Project) with zero bleed to non-radiance endpoints", async () => {
+  const seen: { body: Record<string, unknown>; project: string | null }[] = [];
+  const fetch: typeof globalThis.fetch = async (_input, init) => {
+    const h = new Headers(init?.headers);
+    seen.push({ body: JSON.parse(Buffer.from(init?.body as Uint8Array).toString("utf8")) as Record<string, unknown>, project: h.get("x-radiance-project") });
+    return new Response("data: [DONE]\n\n", { status: 200, headers: { "content-type": "text/event-stream" } });
+  };
+  const mount = { npacks: ["coding-core", "nimblenewt"], npack: "auto", project: "nimblenewt" };
+  const radRelay = new ModelRelay({ endpoint: () => ({ url: "http://radiance.internal/v1", kind: "radiance", radianceMount: mount }), fetch });
+  await radRelay.forAttempt({ route: "radiance/qwen" }).relay(req("http://relay.invalid/m0/chat/completions", { body: Buffer.from(JSON.stringify({ model: "qwen", messages: [] })) }));
+  assert.deepEqual(seen[0]!.body["npacks"], ["coding-core", "nimblenewt"]);
+  assert.equal(seen[0]!.body["npack"], "auto");
+  assert.equal(seen[0]!.project, "nimblenewt");
+
+  // Worker-supplied X-Radiance-Project header passes through on radiance, blocked on non-radiance.
+  await radRelay.forAttempt({ route: "radiance/qwen" }).relay(req("http://relay.invalid/m0/chat/completions", { headers: [["content-type", "application/json"], ["x-radiance-project", "override-proj"]], body: Buffer.from(JSON.stringify({ model: "qwen", messages: [] })) }));
+  assert.equal(seen[1]!.project, "override-proj");
+
+  const vllmRelay = new ModelRelay({ endpoint: () => ({ url: "http://vllm.internal/v1", kind: "vllm", radianceMount: mount }), fetch, radianceMount: mount });
+  await vllmRelay.forAttempt({ route: "vllm/qwen" }).relay(req("http://relay.invalid/m0/chat/completions", { headers: [["content-type", "application/json"], ["x-radiance-project", "should-not-bleed"]], body: Buffer.from(JSON.stringify({ model: "qwen", messages: [] })) }));
+  assert.equal(seen[2]!.body["npacks"], undefined);
+  assert.equal(seen[2]!.body["npack"], undefined);
+  assert.equal(seen[2]!.body["control_vector"], undefined);
+  assert.equal(seen[2]!.project, null);
+});

@@ -1,4 +1,4 @@
-import { PLAN_FILE, redactText } from "@nimblenewt/contracts";
+import { PLAN_FILE, isRingsLocalPath, redactText } from "@nimblenewt/contracts";
 import { WorkspaceError } from "./errors.js";
 import { fold, splitRelative, touchesGit } from "./names.js";
 
@@ -143,6 +143,7 @@ export function isNimbleNewtState(path: string, inBase: boolean): boolean {
   const parts = path.split("/");
   if (touchesGit(parts)) return true;
   if (parts.slice(0, -1).some((p) => STATE_DIRS.has(fold(p))) || STATE_DIRS.has(fold(parts[parts.length - 1]!))) return true;
+  if (isRingsLocalPath(path) && !inBase) return true;
   return parts.length === 1 && fold(parts[0]!) === fold(PLAN_FILE) && !inBase;
 }
 

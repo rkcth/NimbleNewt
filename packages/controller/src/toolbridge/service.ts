@@ -1,4 +1,4 @@
-import { waitRefusal, wideTestRefusal } from "./wait-guard.js";
+import { SHELL_PROBE_HINT, SHELL_PROBE_STREAK_THRESHOLD, isShellReadOrSearchProbe, waitRefusal, wideTestRefusal } from "./wait-guard.js";
 import { createHash } from "node:crypto";
 import { parseName, wireName } from "@nimblenewt/registry";
 import type { AgentMessageService } from "../messaging/index.js";
@@ -374,6 +374,8 @@ export class ToolExecutionService {
   readonly #unsubscribe: (() => void) | undefined;
   /** Versions (`name|version`) whose revocation this service has applied to its running calls, by the listener or by the store check; bounded. */
   readonly #applied = new Set<string>();
+  /** Consecutive `work.checkout` `run` calls that were shell read/search probes (`grep`/`sed`/`head`/`tail`/`cat`), per attempt; bounded. */
+  readonly #shellProbeStreak = new Map<string, number>();
   #watch: ReturnType<typeof setInterval> | undefined;
   #watching = false;
   #lastSweep = Date.now();
@@ -1198,7 +1200,17 @@ export class ToolExecutionService {
         }
         // A refusal (a path outside the checkout, no such file, `old` not found once) was made before anything changed: the call failed, with the host's words.
         if (!report.ok) throw new DomainError("invalid_command", redactText(report.reason).slice(0, 500));
-        return { text: JSON.stringify({ ...report.facts, body: redactText(report.body) }) };
+        let body = redactText(report.body);
+        if (action === "run" && isShellReadOrSearchProbe(request["command"]!)) {
+          const streak = (this.#shellProbeStreak.get(c.attemptId) ?? 0) + 1;
+          this.#shellProbeStreak.delete(c.attemptId);
+          this.#shellProbeStreak.set(c.attemptId, streak);
+          while (this.#shellProbeStreak.size > 256) this.#shellProbeStreak.delete(this.#shellProbeStreak.keys().next().value as string);
+          if (streak >= SHELL_PROBE_STREAK_THRESHOLD) body = body.length === 0 ? SHELL_PROBE_HINT : `${body.endsWith("\n") ? body : `${body}\n`}${SHELL_PROBE_HINT}`;
+        } else {
+          this.#shellProbeStreak.delete(c.attemptId);
+        }
+        return { text: JSON.stringify({ ...report.facts, body }) };
       } },
     );
     if (result.state !== "confirmed") return ok({ ...(result as unknown as JsonObject) });

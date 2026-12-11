@@ -103,3 +103,22 @@ test("radiance endpoints send control_vector: auto in chat/completions requests,
   await other.complete("vllm/qwen", { system: "s", user: "u" });
   assert.equal(bodies[1]!["control_vector"], undefined);
 });
+
+test("radiance HttpModelCall forwards optional Ring mount fields and X-Radiance-Project header only for radiance endpoints", async () => {
+  const seen: { body: Record<string, unknown>; project: string | null }[] = [];
+  const captureFetch: typeof globalThis.fetch = async (_url, init) => {
+    const h = new Headers(init?.headers);
+    seen.push({ body: JSON.parse(String(init?.body)) as Record<string, unknown>, project: h.get("x-radiance-project") });
+    return new Response(JSON.stringify({ choices: [{ message: { content: good } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200 });
+  };
+  const mount = { npacks: ["coding-core", "nimblenewt"], project: "nimblenewt" };
+  const rad = new HttpModelCall({ endpoint: () => ({ url: "http://radiance/v1", kind: "radiance", radianceMount: mount }), fetch: captureFetch });
+  await rad.complete("radiance/qwen", { system: "s", user: "u" });
+  assert.deepEqual(seen[0]!.body["npacks"], ["coding-core", "nimblenewt"]);
+  assert.equal(seen[0]!.project, "nimblenewt");
+
+  const other = new HttpModelCall({ endpoint: () => ({ url: "http://vllm/v1", kind: "vllm", radianceMount: mount }), fetch: captureFetch });
+  await other.complete("vllm/qwen", { system: "s", user: "u" });
+  assert.equal(seen[1]!.body["npacks"], undefined);
+  assert.equal(seen[1]!.project, null);
+});

@@ -253,7 +253,7 @@ export interface DoneCheckReport {
  */
 export interface ChangedTestsReport {
   readonly count: number;
-  readonly files: readonly { readonly path: string; readonly built: string | null; readonly titles: readonly string[] }[];
+  readonly files: readonly { readonly path: string; readonly built: string | null; readonly titles: readonly string[]; readonly subtestTitles?: readonly string[] }[];
   readonly plan: { readonly text: string } | { readonly why: string };
 }
 

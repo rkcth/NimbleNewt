@@ -5,13 +5,13 @@ import { pipeline } from "node:stream/promises";
 import { appendFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { PLAN_FILE } from "@nimblenewt/contracts";
+import { PLAN_FILE, isRingsLocalPath } from "@nimblenewt/contracts";
 import { WorkspaceBridge, ABSENT, versionOf, type WriteResult } from "./bridge.js";
 import { WorkspaceError } from "./errors.js";
 import { collisionKey, fold, splitRelative, touchesGit } from "./names.js";
 import { BLOCK_REASON, CONTRIBUTION_LIMITS, asksSignOff, instructionKind, instructionOrder, instructionText, isIgnoreRuleFile, isIntended, isNimbleNewtState, readIntended, shortReason, unfitName, type ContributionBlock, type InstructionKind } from "./contribution.js";
 import { NOFOLLOW, openedAt, resolveSafe, sameFile } from "./paths.js";
-import { CLAUSE_TEST_LIMITS, builtCandidate, isTestFile, testTitles } from "./clause-tests.js";
+import { CLAUSE_TEST_LIMITS, builtCandidate, isTestFile, subtestTitles, testTitles } from "./clause-tests.js";
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 
@@ -446,6 +446,7 @@ export class GitBridge {
     for (let i = 0; i + 1 < listing.length; i += 2) {
       const code = listing[i]!; const path = listing[i + 1]!;
       if (touchesGit(path.split("/"))) throw new WorkspaceError("protected_path", `${JSON.stringify(path.slice(0, 80))} is or lies inside Git's own data; the whole change was refused`);
+      if (isRingsLocalPath(path) && code === "A") continue;
       if (code === "T") throw new WorkspaceError("link_refused", `${JSON.stringify(path.slice(0, 80))} changed kind (a file became a link or the reverse)`);
       const deleted = code === "D";
       let baseVersion = ABSENT; let modeOnly = false;
@@ -494,7 +495,7 @@ export class GitBridge {
     await this.#neutralAttributes(options.gitDir);
     const base = await this.#base(options.gitDir);
     const status = (await this.#run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], { gitDir: options.gitDir, workTree: options.checkout })).stdout;
-    const uncommitted = status.split("\0").filter(Boolean).map((e) => e.slice(3));
+    const uncommitted = status.split("\0").filter(Boolean).map((e) => e.slice(3)).filter((p) => !isRingsLocalPath(p));
     const ahead = Number.parseInt((await this.#run(["rev-list", "--count", `${base}..HEAD`], { gitDir: options.gitDir })).stdout.trim(), 10);
     const index = join(options.gitDir, `nn-index-${randomBytes(6).toString("hex")}`);
     let changed: number;
@@ -502,7 +503,7 @@ export class GitBridge {
     try {
       await this.#run(["read-tree", base], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } });
       await this.#run(["add", "-A"], { gitDir: options.gitDir, workTree: options.checkout, env: { GIT_INDEX_FILE: index } });
-      changed = (await this.#run(["diff", "--cached", "--name-only", "-z", "--no-renames", base], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } })).stdout.split("\0").filter((p) => p !== "" && p.toLowerCase() !== PLAN_FILE.toLowerCase()).length;
+      changed = (await this.#run(["diff", "--cached", "--name-only", "-z", "--no-renames", base], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } })).stdout.split("\0").filter((p) => p !== "" && p.toLowerCase() !== PLAN_FILE.toLowerCase() && !isRingsLocalPath(p)).length;
       // The checkout as it stands, as a tree: where the evidence is looked up. The agent cannot commit in this layout (its git directory is outside the sandbox), so its work is what the checkout holds.
       tree = (await this.#run(["write-tree"], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } })).stdout.trim();
     } finally { await rm(index, { force: true }); }
@@ -527,7 +528,7 @@ export class GitBridge {
    * file a check runs (`builtCandidate`), which must be a plain file of the checkout now (opened without following a link; `null` otherwise). And the text of PLAN.md at the top of the change (in any letter case, a plain
    * file of at most `planBytes`), or why it could not be read.
    */
-  async changedTests(options: { gitDir: string; checkout: string }): Promise<{ count: number; files: { path: string; built: string | null; titles: string[] }[]; plan: { text: string } | { why: string } }> {
+  async changedTests(options: { gitDir: string; checkout: string }): Promise<{ count: number; files: { path: string; built: string | null; titles: string[]; subtestTitles?: string[] }[]; plan: { text: string } | { why: string } }> {
     await this.#neutralAttributes(options.gitDir);
     const base = await this.#base(options.gitDir);
     const index = join(options.gitDir, `nn-index-${randomBytes(6).toString("hex")}`);
@@ -536,7 +537,7 @@ export class GitBridge {
     try {
       await this.#run(["read-tree", base], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } });
       await this.#run(["add", "-A"], { gitDir: options.gitDir, workTree: options.checkout, env: { GIT_INDEX_FILE: index } });
-      paths = (await this.#run(["diff", "--cached", "--name-only", "-z", "--no-renames", "--diff-filter=AM", base], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } })).stdout.split("\0").filter((p) => p !== "" && isTestFile(p));
+      paths = (await this.#run(["diff", "--cached", "--name-only", "-z", "--no-renames", "--diff-filter=AM", base], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } })).stdout.split("\0").filter((p) => p !== "" && !isRingsLocalPath(p) && isTestFile(p));
       tree = (await this.#run(["write-tree"], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } })).stdout.trim();
     } finally { await rm(index, { force: true }); }
     if (!/^[0-9a-f]{40,64}$/.test(tree)) throw new WorkspaceError("invalid_path", "the checkout's tree could not be read");
@@ -546,11 +547,16 @@ export class GitBridge {
       return listed.map((l) => { const tab = l.indexOf("\t"); const [mode, type, object, size] = l.slice(0, tab).split(/\s+/); return { mode: mode ?? "", type: type ?? "", object: object ?? "", size: Number.parseInt(size ?? "", 10), path: l.slice(tab + 1) }; }).find((e) => e.path === path);
     };
     const plainFile = (e: { mode: string; type: string } | undefined): boolean => e !== undefined && e.type === "blob" && (e.mode === "100644" || e.mode === "100755");
-    const files: { path: string; built: string | null; titles: string[] }[] = [];
+    const files: { path: string; built: string | null; titles: string[]; subtestTitles?: string[] }[] = [];
     for (const path of paths.slice(0, CLAUSE_TEST_LIMITS.files)) {
       const entry = await entryOf(path);
       let titles: string[] = [];
-      if (plainFile(entry) && entry!.size <= CLAUSE_TEST_LIMITS.fileBytes && OBJECT.test(entry!.object)) titles = testTitles((await this.#blobBuffer(options.gitDir, entry!.object)).toString("utf8"));
+      let subtests: string[] = [];
+      if (plainFile(entry) && entry!.size <= CLAUSE_TEST_LIMITS.fileBytes && OBJECT.test(entry!.object)) {
+        const text = (await this.#blobBuffer(options.gitDir, entry!.object)).toString("utf8");
+        titles = testTitles(text);
+        subtests = subtestTitles(text);
+      }
       const candidate = builtCandidate(path);
       let built: string | null = null;
       if (candidate !== undefined) {
@@ -558,7 +564,7 @@ export class GitBridge {
         const safe = await resolveSafe(options.checkout, candidate).catch(() => undefined);
         if (safe !== undefined && safe.exists === "file") built = candidate;
       }
-      files.push({ path, built, titles });
+      files.push({ path, built, titles, ...(subtests.length > 0 ? { subtestTitles: subtests } : {}) });
     }
     // PLAN.md at the top, in any letter case (as `doneState` leaves it out).
     const top = (await this.#run(["ls-tree", "-l", "-z", tree], { gitDir: options.gitDir })).stdout.split("\0").filter(Boolean)
@@ -654,9 +660,23 @@ export class GitBridge {
     await this.#neutralAttributes(options.gitDir);
     await this.#refuseGitData(options.checkout);
     await this.#run(["add", "-A"], { gitDir: options.gitDir, workTree: options.checkout });
+    // Keep local per-checkout `.rings/local/` state out of staged patches (removes untracked entries from index cleanly).
     const listing = (await this.#run(["ls-files", "-s", "-z"], { gitDir: options.gitDir })).stdout.split("\0").filter(Boolean);
+    const extraRings = listing.map((l) => l.slice(l.indexOf("\t") + 1)).filter((p) => isRingsLocalPath(p));
+    if (extraRings.length > 0) {
+      const inHead = new Set((await this.#run(["ls-tree", "-r", "--name-only", "-z", "HEAD"], { gitDir: options.gitDir })).stdout.split("\0").filter(Boolean));
+      const toRemove = extraRings.filter((p) => !inHead.has(p));
+      if (toRemove.length > 0) {
+        await this.#run(["update-index", "--force-remove", "--", ...toRemove], { gitDir: options.gitDir, workTree: options.checkout });
+      }
+      const toRestore = extraRings.filter((p) => inHead.has(p));
+      if (toRestore.length > 0) {
+        await this.#run(["--literal-pathspecs", "reset", "--quiet", "HEAD", "--", ...toRestore], { gitDir: options.gitDir, workTree: options.checkout }).catch(() => undefined);
+      }
+    }
+    const finalListing = extraRings.length > 0 ? (await this.#run(["ls-files", "-s", "-z"], { gitDir: options.gitDir })).stdout.split("\0").filter(Boolean) : listing;
     const blobs = new Map<string, string>();
-    for (const line of listing) {
+    for (const line of finalListing) {
       const mode = line.slice(0, 6);
       const path = line.slice(line.indexOf("\t") + 1);
       if (mode === "120000" || mode === "160000") throw new WorkspaceError("link_refused", `${JSON.stringify(path.slice(0, 80))} is a link or a submodule entry, which a commit through the bridge does not carry`);
@@ -705,7 +725,7 @@ export class GitBridge {
     try {
       await this.#run(["read-tree", base], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } });
       await this.#run(["add", "-A"], { gitDir: options.gitDir, workTree: options.checkout, env: { GIT_INDEX_FILE: index } });
-      mine = (await this.#run(["diff", "--cached", "--name-only", "-z", "--no-renames", base], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } })).stdout.split("\0").filter(Boolean);
+      mine = (await this.#run(["diff", "--cached", "--name-only", "-z", "--no-renames", base], { gitDir: options.gitDir, env: { GIT_INDEX_FILE: index } })).stdout.split("\0").filter((p) => p !== "" && !isRingsLocalPath(p));
     } finally { await rm(index, { force: true }); }
     if (mine.length > GIT_LIMITS.files) throw new WorkspaceError("invalid_path", `more than ${GIT_LIMITS.files} files changed in the checkout`);
     const landed = base === head ? [] : (await this.#run(["diff", "--name-only", "-z", "--no-renames", base, head], { gitDir: sharedGit })).stdout.split("\0").filter(Boolean);

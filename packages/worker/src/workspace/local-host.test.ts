@@ -290,6 +290,27 @@ test("doneState does not count the agent's plan file as a change: a checkout tha
   } finally { await w.done(); }
 });
 
+test("doneState, stage, and submitView ignore .rings/local/ so local Radiance Ring state never counts as task diff or pollutes submitted patches", { skip }, async () => {
+  const w = await world();
+  try {
+    const scope = { taskId: "tsk-rings", projectId: "prj-one" };
+    const made = await w.ws.ensure(scope);
+    await mkdir(join(made.checkout, ".rings", "local"), { recursive: true });
+    await writeFile(join(made.checkout, ".rings", "local", "memory.bin"), "local-ring-data\n");
+    const onlyRings = await w.ws.doneState(scope, []);
+    assert.deepEqual([onlyRings?.uncommittedCount, onlyRings?.changed], [0, 0], ".rings/local/ alone counts as neither uncommitted nor changed");
+
+    // Real work beside .rings/local/ stages and submits cleanly without carrying .rings/local/ files.
+    await writeFile(join(made.checkout, "src", "a.ts"), "export const a = 42;\n");
+    const withWork = await w.ws.doneState(scope, []);
+    assert.equal(withWork?.changed, 1);
+    const view = await w.ws.submitView(scope);
+    assert.deepEqual(view?.mine, ["src/a.ts"]);
+    const staged = await w.ws.stageWork(scope);
+    assert.deepEqual(staged?.files, ["src/a.ts"]);
+  } finally { await w.done(); }
+});
+
 test("doneState runs no filter, diff driver, hook or fsmonitor the agent's checkout names, even in a repository it nests, and takes odd evidence paths literally (card W05 second review)", { skip }, async () => {
   const w = await world();
   try {

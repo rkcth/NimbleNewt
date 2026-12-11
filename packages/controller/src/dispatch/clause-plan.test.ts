@@ -157,3 +157,25 @@ test("the host's report is used only within its shape and bounds (fail closed ot
     { ...ok, plan: null }, { ...ok, plan: {} }, { ...ok, plan: { text: "x".repeat(L.plan + 1) } }, { ...ok, plan: [] },
   ]) assert.equal(changedTestsOf(bad), undefined, JSON.stringify(bad)?.slice(0, 120));
 });
+
+test("large contracts (>6 unmatched clauses) include a compact 1-line list of ALL failing clause IDs, and nested t.test(...) quotes get an explicit top-level title hint", () => {
+  const manyCriteria = Array.from({ length: 22 }, (_, i) => `clause ${i + 1} behavior`);
+  const partialPlan = [1, 2, 3, 5, 6, 9, 10, 12].map((n) => `- [x] C${n}: packages/controller/src/chat/chat.test.ts "a preview is one line"`).join("\n");
+  const msg = clausePlanProblem(manyCriteria, report(partialPlan))!;
+  assert.ok(msg.length <= CLAUSE_PLAN_LIMITS.message, `bounded: ${msg.length}`);
+  assert.ok(msg.includes("Unmatched clauses (14): C4, C7, C8, C11, C13, C14, C15, C16, C17, C18, C19, C20, C21, C22."), msg);
+  assert.ok(msg.endsWith('- [x] C1: ... path/to/x.test.ts "its test name".'), msg);
+
+  // Nested t.test("...") subtest quote detection
+  const withSub: ChangedTestsReport["files"] = [{
+    path: "packages/controller/src/chat/nested.test.ts",
+    built: "packages/controller/dist/chat/nested.test.js",
+    titles: ["top-level suite"],
+    subtestTitles: ["nested edge case"],
+  }];
+  const subMsg = clausePlanProblem(["edge behavior"], report(`- [x] C1: packages/controller/src/chat/nested.test.ts "nested edge case"`, withSub))!;
+  assert.ok(subMsg.includes("quotes a nested t.test(...) subtest, which does not count"), subMsg);
+  assert.ok(subMsg.includes("quote a top-level test(...)/it(...)/describe(...)/suite(...) title"), subMsg);
+  assert.ok(subMsg.includes('it declares "top-level suite"'), subMsg);
+  assert.deepEqual(changedTestsOf({ count: 1, files: withSub, plan: { text: "p" } })?.files[0]?.subtestTitles, ["nested edge case"]);
+});

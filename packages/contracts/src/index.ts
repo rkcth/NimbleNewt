@@ -349,11 +349,25 @@ export interface StorageInfo {
  */
 export const PLAN_FILE = "PLAN.md";
 
+/**
+ * Local per-checkout Radiance Omni Ring state directory (`.rings/local/`): treated as a local working note
+ * alongside `PLAN.md` during checkout diff / work-end verification so project episodic memory or symbol indexes
+ * never pollute submitted patches.
+ */
+export const RINGS_LOCAL_DIR = ".rings/local";
+
+/** Whether a checkout-relative `/`-separated path is or lies inside `.rings/local/` (case-folded). */
+export function isRingsLocalPath(path: string): boolean {
+  const parts = path.replace(/\\/g, "/").replace(/^\/+/, "").split("/");
+  return parts.length >= 2 && parts[0]!.toLowerCase() === ".rings" && parts[1]!.toLowerCase() === "local";
+}
+
 export * from "./harness.js";
 export * from "./worker-channel.js";
 export * from "./worker-file-channel.js";
 export * from "./anchor.js";
 export * from "./lease-watchdog.js";
+export * from "./radiance-mount.js";
 
 // The credential scanner (a generated copy of the controller's, see scripts/copy-credential-scan.mjs): the worker host and the Pi adapter run in processes that may not import the controller, and redact what they print or send.
 export { REDACTED, cleanUntrusted, findCredentialShapes, redact, redactError, redactText, type CleanOptions, type Cleaned } from "./credential-scan.js";

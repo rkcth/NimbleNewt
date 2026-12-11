@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Model, Models } from "@earendil-works/pi-ai";
 import { collapseSystemMessages } from "@earendil-works/pi-ai/utils/transcript";
+import { RADIANCE_PROJECT_HEADER, applyRadianceMountToBody, normalizeRadianceMount, type RadianceRingMount } from "@nimblenewt/contracts";
 import { cleanPayload } from "./argument-clean.js";
 
 /**
@@ -31,6 +32,8 @@ export interface ModelCachePolicy {
    * call too. Absent leaves Pi's own fetch.
    */
   readonly fetch?: (inner: typeof globalThis.fetch) => typeof globalThis.fetch;
+  /** Optional Radiance Omni Ring mount fields (`npacks`, `npack`, `extraBody`) and `X-Radiance-Project` header for OpenAI Chat Completions requests. */
+  readonly radianceMount?: RadianceRingMount;
 }
 
 export interface PrefixReport {
@@ -206,7 +209,16 @@ export function shapeModels(models: Models, shaping: CacheShaping): Models {
           }
         } catch (error) { try { shaping.onReport?.(error); } catch { /* a failing report must not change the request either */ } }
         const earlier = (options as { onPayload?: (payload: unknown, model: unknown) => unknown } | undefined)?.onPayload;
-        const wantsPayload = decided?.payload !== undefined || (shaping.sharedSystem !== undefined && info.api === "anthropic-messages");
+        const mount = normalizeRadianceMount(decided?.radianceMount);
+        const wantsPayload = decided?.payload !== undefined || mount !== undefined || (shaping.sharedSystem !== undefined && info.api === "anthropic-messages");
+        const baseFetch = decided?.fetch === undefined ? ((options as { fetch?: typeof globalThis.fetch } | undefined)?.fetch ?? globalThis.fetch) : decided.fetch((options as { fetch?: typeof globalThis.fetch } | undefined)?.fetch ?? globalThis.fetch);
+        const mountedFetch: typeof globalThis.fetch | undefined = mount?.project === undefined
+          ? (decided?.fetch === undefined ? undefined : baseFetch)
+          : (async (input, init) => {
+            const headers = new Headers(init?.headers ?? (typeof input === "object" && "headers" in input ? (input as Request).headers : undefined));
+            if (!headers.has(RADIANCE_PROJECT_HEADER)) headers.set(RADIANCE_PROJECT_HEADER, mount.project!);
+            return baseFetch(input, { ...(init ?? {}), headers });
+          }) as typeof globalThis.fetch;
         const shaped = {
           ...(options ?? {}),
           // Card W01b: every request body is cleaned of lone surrogates last, after the shaping and the caller's own onPayload.
@@ -215,11 +227,15 @@ export function shapeModels(models: Models, shaping: CacheShaping): Models {
             const shared = info.api === "anthropic-messages" ? shaping.sharedSystem?.() : undefined;
             if (shared !== undefined) body = splitSharedSystem(body, shared);
             if (decided?.payload !== undefined) body = decided.payload(body);
+            if (mount !== undefined && body !== null && typeof body === "object" && !Array.isArray(body)) {
+              const copy = { ...(body as Record<string, unknown>) };
+              if (applyRadianceMountToBody(copy, mount)) body = copy;
+            }
             return body;
           }, earlier),
           ...(decided?.key === undefined ? {} : { sessionId: decided.key }),
           ...(decided?.retention === undefined ? {} : { cacheRetention: decided.retention }),
-          ...(decided?.fetch === undefined ? {} : { fetch: decided.fetch((options as { fetch?: typeof globalThis.fetch } | undefined)?.fetch ?? globalThis.fetch) }),
+          ...(mountedFetch === undefined ? {} : { fetch: mountedFetch }),
         };
         return (target.streamSimple as (m: unknown, c: unknown, o: unknown) => unknown).call(target, model, context, shaped);
       };

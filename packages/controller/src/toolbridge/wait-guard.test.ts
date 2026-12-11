@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WAIT_GUARD, WIDE_TEST_GUARD, leadingSleepSeconds, waitRefusal, wideTestRefusal } from "./wait-guard.js";
+import { SHELL_PROBE_HINT, SHELL_PROBE_STREAK_THRESHOLD, WAIT_GUARD, WIDE_TEST_GUARD, isShellReadOrSearchProbe, leadingSleepSeconds, waitRefusal, wideTestRefusal } from "./wait-guard.js";
 
 // Card W09 third slice: the checkout tool's run refuses a command that only waits (the bench's timeouts spent up to 29 minutes in `sleep 240` to `sleep 420` polls).
 
@@ -107,4 +107,29 @@ test("W09 defensive guard: whole-package test suites are refused while targeted 
     `npm test; ${"x".repeat(WIDE_TEST_GUARD.scan)}`,
   ];
   for (const cmd of allowed) assert.equal(wideTestRefusal(cmd), undefined, JSON.stringify(cmd));
+});
+
+test("isShellReadOrSearchProbe detects repeated shell grep/sed/head/tail/cat read probes without flagging builds, tests, git, or mutations", () => {
+  assert.equal(SHELL_PROBE_STREAK_THRESHOLD, 3);
+  assert.ok(SHELL_PROBE_HINT.includes('action:"search"') && SHELL_PROBE_HINT.includes('action:"read"') && SHELL_PROBE_HINT.includes('action:"callers"'));
+  for (const probe of [
+    "cd /work/packages/controller/src/chat && grep -n 'foo|bar' chat.ts | head -40",
+    "cd /work/packages/controller/src/chat && sed -n '180,240p' policy-edit.ts",
+    "rg -n 'export' packages/controller/src",
+    "head -n 80 packages/controller/src/chat/chat.ts",
+    "tail -n 30 PLAN.md",
+    "cat packages/controller/package.json",
+    "cd /work && echo === && grep -n 'foo' a.ts; sed -n '1,40p' b.ts",
+  ]) assert.equal(isShellReadOrSearchProbe(probe), true, probe);
+
+  for (const nonProbe of [
+    "npm run build",
+    "cd /work && node --test dist/a.test.js",
+    "git status --short",
+    "cd /work && git diff --stat",
+    "sed -i 's/a/b/g' src/a.ts",
+    "cat a.ts > b.ts",
+    "node -e 'console.log(1)'",
+    "ls packages/controller/src",
+  ]) assert.equal(isShellReadOrSearchProbe(nonProbe), false, nonProbe);
 });

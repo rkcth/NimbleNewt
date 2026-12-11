@@ -3,7 +3,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels, createProvider, type Models } from "@earendil-works/pi-ai";
 import { openNodeJsonlStorage } from "@earendil-works/pi-durable/storage/jsonl/node";
 import type { Storage } from "@earendil-works/pi-durable";
-import { CHECKPOINT_DURABILITY_ERROR, ChannelError, safeText, findAnchors, stripAnchors, verifyAnchor, LeaseWatchdog, LineDecoder, WORKER_CHANNEL_VERSION, encodeMessage, parseToChild, requestId, type ChannelStart, type CheckpointDurability, type ReplyCut, type FromChild, type LossReason, type ToChild, type WatchdogClock } from "@nimblenewt/contracts";
+import { CHECKPOINT_DURABILITY_ERROR, ChannelError, safeText, findAnchors, stripAnchors, verifyAnchor, LeaseWatchdog, LineDecoder, WORKER_CHANNEL_VERSION, encodeMessage, parseToChild, radianceMountFromEnv, requestId, type ChannelStart, type CheckpointDurability, type ReplyCut, type FromChild, type LossReason, type ToChild, type WatchdogClock } from "@nimblenewt/contracts";
 import { PiAdapter, type AdapterConversation } from "../adapter.js";
 import { RequestIdConflictError } from "../errors.js";
 import { assertWorkableWindow, compactionThresholds } from "../compaction-thresholds.js";
@@ -307,7 +307,8 @@ export async function runWorker(io: WorkerIo, hooks: WorkerHooks = {}): Promise<
       hooks.lease?.onWatchdog?.(dog);
       hooks.lease?.onRenew?.(renewNow);
     }
-    relay = relayFetch(start.relayBase, send);
+    const radianceMount = radianceMountFromEnv(process.env);
+    relay = relayFetch(start.relayBase, send, radianceMount === undefined ? undefined : { radianceMount });
     if (start.network !== undefined) {
       // The route out (card H12i): a proxy on this process's own loopback. A port that cannot be taken fails the start, so an attempt never runs believing it has a route it does not have.
       proxy = startProxy({ port: start.network.proxyPort, send });

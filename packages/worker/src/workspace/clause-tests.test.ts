@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { GitBridge, LocalWorkspaces } from "./index.js";
-import { CLAUSE_TEST_LIMITS, builtCandidate, cutWhole, isTestFile, runnableName, testTitles } from "./clause-tests.js";
+import { CLAUSE_TEST_LIMITS, builtCandidate, cutWhole, isTestFile, runnableName, subtestTitles, testTitles } from "./clause-tests.js";
 
 // Card W09 second slice: the host side of the done check of the tests an agent's change adds or changes.
 const hasGit = (() => { try { execFileSync("git", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } })();
@@ -73,6 +73,7 @@ test("test names as written: test, it, describe, suite (and .only; not .skip or 
     `test(name, () => {}); test(\`\`, () => {});`,
   ].join("\n");
   assert.deepEqual(testTitles(text), ["a long name is cut between whole characters and whole escapes", "says \\'no\\' plainly", "a template ${x} name", "only one"]);
+  assert.deepEqual(subtestTitles(`test("top", async (t) => {\n  await t.test("nested a", () => {});\n  await t.test.skip("skipped", () => {});\n  // t.test("commented", () => {})\n  await ctx.test('nested b', () => {});\n});`), ["nested a", "nested b"]);
 });
 
 test("test names are bounded: at most the limit, each cut between whole characters (a surrogate pair is never split)", () => {

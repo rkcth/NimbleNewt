@@ -114,3 +114,17 @@ test("W06: an adapter opened with the worker's layout sends exactly the rules as
     } finally { await adapter.close(); }
   }
 });
+
+test("Radiance Omni Rings signature lock: preserves <nn_completion>, nimblenewt__* tool namespace (never generic read/edit/bash aliases), and [NN-ANCHOR v1 ...] header", () => {
+  const system = sharedSystemText(PI_AGENT_LAYOUT);
+  assert.ok(system.startsWith("<nn_completion>\n") && system.endsWith("\n</nn_completion>"), "distinctive <nn_completion> wrapper preserved");
+  const genericAliases = new Set(["read", "write", "edit", "bash", "shell", "search", "grep", "run"]);
+  for (const name of BRIDGE_TOOL_NAMES) {
+    assert.ok(name.startsWith("nimblenewt__"), `every bridge tool keeps nimblenewt__ prefix: ${name}`);
+    assert.equal(genericAliases.has(name), false, `never alias bridge tool to generic name: ${name}`);
+  }
+  assert.ok(BRIDGE_TOOL_NAMES.includes("nimblenewt__work-checkout"));
+  assert.ok(BRIDGE_TOOL_NAMES.includes("nimblenewt__work-end"));
+  assert.ok(BRIDGE_TOOL_NAMES.includes("nimblenewt__work-note"));
+  assert.ok(BRIDGE_TOOL_NAMES.includes("nimblenewt__work-answer"));
+});

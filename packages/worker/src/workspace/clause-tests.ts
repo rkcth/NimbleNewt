@@ -65,6 +65,31 @@ export function testTitles(text: string): string[] {
   return out;
 }
 
+/**
+ * Nested subtest names a file declares (`t.test("...")`, `ctx.test("...")`), bounded and linear like `testTitles`.
+ * Used only to give an explicit hint when an agent quotes a nested subtest in `PLAN.md` instead of a top-level `test(...)`/`it(...)`/`describe(...)`/`suite(...)` title.
+ */
+export function subtestTitles(text: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const call = /(?<=[\w$])\.test(?:\.(only|skip|todo))?\s*\(\s*(?:"((?:[^"\\\r\n]|\\.){1,2000})"|'((?:[^'\\\r\n]|\\.){1,2000})'|`((?:[^`\\]|\\[^]){1,2000})`)/g;
+  for (const m of text.matchAll(call)) {
+    if (m[1] === "skip" || m[1] === "todo") continue;
+    const end = m.index + m[0].length;
+    if (SKIPPED_OPTIONS.test(text.slice(end, end + 300))) continue;
+    const back = text.slice(Math.max(0, m.index - 200), m.index);
+    const nl = Math.max(back.lastIndexOf("\n"), back.lastIndexOf("\r"));
+    if ((nl >= 0 || m.index <= 200) && /^\s*(?:\/\/|\/\*|\*)/.test(nl >= 0 ? back.slice(nl + 1) : back)) continue;
+    const raw = (m[2] ?? m[3] ?? m[4])!;
+    const title = cutWhole(raw, CLAUSE_TEST_LIMITS.title);
+    if (seen.has(title)) continue;
+    seen.add(title);
+    out.push(title);
+    if (out.length >= CLAUSE_TEST_LIMITS.titles) break;
+  }
+  return out;
+}
+
 /** The text cut to at most `max` UTF-16 units between whole characters (a pair is never split). */
 export function cutWhole(text: string, max: number): string {
   if (text.length <= max) return text;
